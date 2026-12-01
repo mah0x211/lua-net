@@ -97,8 +97,8 @@ int net_pcall_ex(lua_State *L, lua_CFunction fn, void *arg, int nresults)
         status = ctx.status;
     } else if (status == LUA_OK && nresults) {
         // Physical capacity was reserved in the hook. Update the original
-        // frame's limit without allocating before moving results back.
-        if (!lua_checkstack(L, nresults)) {
+        // frame's limit for the results and luaL_unref's temporary slot.
+        if (!lua_checkstack(L, nresults + 1)) {
             lua_pushliteral(L, "not enough memory");
             status = LUA_ERRMEM;
         } else {
