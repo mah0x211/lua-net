@@ -440,6 +440,8 @@ static inline void tls_push_error(lua_State *L, const char *default_errop,
 {
     const int top = lua_gettop(L);
     int msgidx    = top;
+    // OpenSSL's default error string buffer is shared across threads.
+    char error_text[256];
 
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
     unsigned long err = ERR_peek_error();
@@ -452,8 +454,9 @@ static inline void tls_push_error(lua_State *L, const char *default_errop,
         err = ERR_get_error_all(NULL, NULL, &errop, &data, &flags);
         const char *detail = (flags & ERR_TXT_STRING) ? data : "";
         // Copy queue-owned text before a Lua allocation can run finalizers.
+        ERR_error_string_n(err, error_text, sizeof(error_text));
         NET_MSGBUF(op, 64, "%.63s", errop ? errop : "unknown");
-        NET_MSGBUF(errmsg, 1024, "%.255s%s%.765s", ERR_error_string(err, NULL),
+        NET_MSGBUF(errmsg, 1024, "%.255s%s%.765s", error_text,
                    *detail ? ": " : "", detail);
         luaL_checkstack(L, 3, errmsg);
         lua_pushstring(L, errmsg);
@@ -474,8 +477,9 @@ static inline void tls_push_error(lua_State *L, const char *default_errop,
         const char *errop  = ERR_func_error_string(err);
         const char *detail = (flags & ERR_TXT_STRING) ? data : "";
         // Copy queue-owned text before a Lua allocation can run finalizers.
+        ERR_error_string_n(err, error_text, sizeof(error_text));
         NET_MSGBUF(op, 64, "%.63s", errop ? errop : "unknown");
-        NET_MSGBUF(errmsg, 1024, "%.255s%s%.765s", ERR_error_string(err, NULL),
+        NET_MSGBUF(errmsg, 1024, "%.255s%s%.765s", error_text,
                    *detail ? ": " : "", detail);
         luaL_checkstack(L, 3, errmsg);
         lua_pushstring(L, errmsg);
