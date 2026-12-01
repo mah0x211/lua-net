@@ -68,7 +68,7 @@
 // use net.addrinfo module for addrinfo userdata (metatable + net_addrinfo_t)
 #include "addrinfo.h"
 
-#define SOCKET_MT "net.socket"
+#define NET_SOCKET_MT "net.socket"
 
 #if defined(__linux__)
 # include <linux/if.h>
@@ -322,7 +322,7 @@ static inline net_socket_t *net_socket_new(lua_State *L, net_socket_t init)
     s->gc_thread = lua_newthread(L);
     net_setuservalue(L, -2);
 
-    luaL_getmetatable(L, SOCKET_MT);
+    luaL_getmetatable(L, NET_SOCKET_MT);
     lua_setmetatable(L, -2);
     return s;
 }

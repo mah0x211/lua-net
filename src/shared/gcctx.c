@@ -25,8 +25,6 @@
 #include <lauxlib.h>
 #include <string.h>
 
-#define NET_GCCTX_MT "net.gcctx"
-
 void net_gcctx_dispose(lua_State *L, net_gcctx_t *ctx)
 {
     void (*gc)(lua_State *, net_gcctx_t *) = ctx->gc;
@@ -42,7 +40,7 @@ void net_gcctx_disarm(net_gcctx_t *ctx)
     ctx->gc = NULL;
 }
 
-net_gcctx_t *net_gcctx_new(lua_State *L, size_t size,
+net_gcctx_t *net_gcctx_new(lua_State *L, const char *tname, size_t size,
                            void (*gc)(lua_State *L, net_gcctx_t *ctx))
 {
     assert(size >= sizeof(net_gcctx_t));
@@ -50,21 +48,24 @@ net_gcctx_t *net_gcctx_new(lua_State *L, size_t size,
     net_gcctx_t *ctx = lua_newuserdata(L, size);
     memset(ctx, 0, size);
     ctx->gc = gc;
-    luaL_getmetatable(L, NET_GCCTX_MT);
+    luaL_getmetatable(L, tname);
     lua_setmetatable(L, -2);
     return ctx;
 }
 
 static int gc_lua(lua_State *L)
 {
-    net_gcctx_dispose(L, luaL_checkudata(L, 1, NET_GCCTX_MT));
+    const char *tname = lua_tostring(L, lua_upvalueindex(1));
+
+    net_gcctx_dispose(L, luaL_checkudata(L, 1, tname));
     return 0;
 }
 
-void net_gcctx_init(lua_State *L)
+void net_gcctx_init(lua_State *L, const char *tname)
 {
-    luaL_newmetatable(L, NET_GCCTX_MT);
-    lua_pushcfunction(L, gc_lua);
+    luaL_newmetatable(L, tname);
+    lua_pushstring(L, tname);
+    lua_pushcclosure(L, gc_lua, 1);
     lua_setfield(L, -2, "__gc");
     lua_pop(L, 1);
 }

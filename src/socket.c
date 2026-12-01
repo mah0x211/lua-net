@@ -45,6 +45,7 @@
 #endif
 
 #define DEFAULT_RECVSIZE 4096
+#define NET_SOCKET_GC_MT NET_SOCKET_MT ".gcctx"
 
 static inline void dostring(lua_State *L, const char *s, int argidx, int nres)
 {
@@ -115,7 +116,7 @@ static inline int set_cloexec_nonblock_nosigpipe(int fd)
 static int cloexec_nonblock_lua(lua_State *L, const char *op, int getfl,
                                 int setfl, int fl)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int enabled     = lauxh_optboolean(L, 2, -1);
     int flg         = fcntl(s->fd, getfl);
     int oldfl       = flg & fl;
@@ -161,7 +162,7 @@ static int nonblock_lua(lua_State *L)
 
 static int mcastloop_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -192,7 +193,7 @@ static int mcastloop_lua(lua_State *L)
 
 static int mcastttl_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -374,7 +375,7 @@ static int mcastif6_lua(lua_State *L, net_socket_t *s)
 
 static int mcastif_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -500,7 +501,7 @@ static inline int mcast6group_lua(lua_State *L, net_socket_t *s, int opt,
 
 static int mcastjoin_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -530,7 +531,7 @@ static int mcastjoin_lua(lua_State *L)
 
 static int mcastleave_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -660,7 +661,7 @@ static inline int mcast4srcgroup_lua(lua_State *L, net_socket_t *s, int opt,
 
 static int mcastjoinsrc_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -691,7 +692,7 @@ static int mcastjoinsrc_lua(lua_State *L)
 
 static int mcastleavesrc_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -723,7 +724,7 @@ static int mcastleavesrc_lua(lua_State *L)
 
 static int mcastblocksrc_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -754,7 +755,7 @@ static int mcastblocksrc_lua(lua_State *L)
 
 static int mcastunblocksrc_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     switch (s->socktype) {
     case SOCK_RAW:
@@ -788,7 +789,7 @@ static int mcastunblocksrc_lua(lua_State *L)
 static inline int sockopt_int_lua(lua_State *L, int level, int optname,
                                   int type, const char *name)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     return sockopts_int_lua(L, s->fd, level, optname, type, name);
 }
 
@@ -968,7 +969,7 @@ static int sndlowat_lua(lua_State *L)
 
 static int linger_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     struct linger l = {0, 0};
     socklen_t len   = sizeof(struct linger);
 #if defined(SO_LINGER_SEC)
@@ -1017,7 +1018,7 @@ static int linger_lua(lua_State *L)
 
 static int atmark_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int rc          = sockatmark(s->fd);
 
     if (rc == -1) {
@@ -1034,7 +1035,7 @@ static int atmark_lua(lua_State *L)
 
 static int getsockname_lua(lua_State *L)
 {
-    net_socket_t *s              = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s              = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     struct sockaddr_storage addr = {0};
     socklen_t addrlen            = sizeof(struct sockaddr_storage);
     struct addrinfo wrap;
@@ -1063,7 +1064,7 @@ static int getsockname_lua(lua_State *L)
 
 static int getpeername_lua(lua_State *L)
 {
-    net_socket_t *s              = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s              = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     socklen_t len                = sizeof(struct sockaddr_storage);
     struct sockaddr_storage addr = {0};
     struct addrinfo wrap;
@@ -1133,7 +1134,7 @@ static inline int shutdownfd(lua_State *L, int fd, int how)
 
 static int shutdown_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int how         = checkshutflag(L, 2, SHUT_RDWR);
 
     return shutdownfd(L, s->fd, how);
@@ -1182,7 +1183,7 @@ static inline int closefd(lua_State *L, int fd, int how, int with_shutdown)
 
 static int close_lua(lua_State *L)
 {
-    net_socket_t *s   = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s   = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int with_shutdown = !lua_isnoneornil(L, 2);
     int how           = checkshutflag(L, 2, -1);
     int fd            = s->fd;
@@ -1209,7 +1210,7 @@ static int close_lua(lua_State *L)
 
 static int listen_lua(lua_State *L)
 {
-    net_socket_t *s     = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s     = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     // listen(2) takes an int backlog; an out-of-range lua_Integer would
     // wrap onto an unrelated value after the cast
     lua_Integer backlog = lauxh_optinteger(L, 2, SOMAXCONN);
@@ -1281,7 +1282,7 @@ static void acceptfd_gc(lua_State *L, net_gcctx_t *gcctx)
 
 static int acceptfd_lua(lua_State *L)
 {
-    net_socket_t *s               = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s               = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int with_addr                 = lauxh_optboolean(L, 2, 0);
     socklen_t saddrlen            = sizeof(struct sockaddr_storage);
     struct sockaddr_storage saddr = {0};
@@ -1295,8 +1296,8 @@ static int acceptfd_lua(lua_State *L)
         addrlen = &saddrlen;
         // create a new garbage-collected context for the accepted file
         // descriptor
-        ctx     = (acceptfd_ctx_t *)net_gcctx_new(L, sizeof(acceptfd_ctx_t),
-                                                  acceptfd_gc);
+        ctx = (acceptfd_ctx_t *)net_gcctx_new(L, NET_SOCKET_GC_MT,
+                                            sizeof(acceptfd_ctx_t), acceptfd_gc);
         ctx->fd = -1;
     }
 
@@ -1346,7 +1347,7 @@ static int acceptfd_lua(lua_State *L)
 
 static int accept_lua(lua_State *L)
 {
-    net_socket_t *s               = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s               = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int with_addr                 = lauxh_optboolean(L, 2, 0);
     net_socket_t *cs              = NULL;
     socklen_t saddrlen            = sizeof(struct sockaddr_storage);
@@ -1449,7 +1450,7 @@ static int net_check_msgflags(lua_State *L, int startidx)
 
 static int send_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     size_t len      = 0;
     const char *buf = lauxh_checklstring(L, 2, &len);
     int flg         = net_check_msgflags(L, 3);
@@ -1489,7 +1490,7 @@ static int send_lua(lua_State *L)
 
 static int sendto_lua(lua_State *L)
 {
-    net_socket_t *s      = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s      = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     size_t len           = 0;
     const char *buf      = lauxh_checklstring(L, 2, &len);
     net_addrinfo_t *info = lauxh_checkudata(L, 3, NET_ADDRINFO_MT);
@@ -1531,7 +1532,7 @@ static int sendto_lua(lua_State *L)
 
 static int sendfd_lua(lua_State *L)
 {
-    net_socket_t *s        = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s        = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     lua_Integer fdarg      = lauxh_checkinteger(L, 2);
     net_addrinfo_t *info   = lauxh_optudata(L, 3, NET_ADDRINFO_MT, NULL);
     int flg                = net_check_msgflags(L, 4);
@@ -1604,7 +1605,7 @@ static int sendfd_lua(lua_State *L)
 
 static int sendmsg_lua(lua_State *L)
 {
-    net_socket_t *s      = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s      = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     // arg 2: msg string (optional)
     size_t msglen        = 0;
     const char *msgbuf   = lauxh_optlstring(L, 2, NULL, &msglen);
@@ -1738,7 +1739,7 @@ static int check_sendfile_args(lua_State *L, int *out_fd, size_t *out_len,
 
 static int sendfile_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int fd          = 0;
     size_t len      = 0;
     off_t offset    = 0;
@@ -1781,7 +1782,7 @@ static int sendfile_lua(lua_State *L)
 
 static int sendfile_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int fd          = 0;
     size_t size     = 0;
     off_t offset    = 0;
@@ -1821,7 +1822,7 @@ static int sendfile_lua(lua_State *L)
 
 static int sendfile_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int fd          = 0;
     size_t len      = 0;
     off_t offset    = 0;
@@ -1883,7 +1884,7 @@ static int sendfile_lua(lua_State *L)
 // sendfile implement for unsupported platform
 static int sendfile_lua(lua_State *L)
 {
-    net_socket_t *s  = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s  = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int fd           = 0;
     size_t len       = 0;
     off_t offset     = 0;
@@ -2012,7 +2013,7 @@ SEND_AGAIN:
 
 static int recv_lua(lua_State *L)
 {
-    net_socket_t *s  = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s  = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     lua_Integer size = lauxh_optinteger(L, 2, DEFAULT_RECVSIZE);
     int flg          = net_check_msgflags(L, 3);
     size_t len       = 0;
@@ -2063,7 +2064,7 @@ static int recv_lua(lua_State *L)
 
 static int recvfrom_lua(lua_State *L)
 {
-    net_socket_t *s             = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s             = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     lua_Integer size            = lauxh_optinteger(L, 2, DEFAULT_RECVSIZE);
     size_t len                  = 0;
     int flg                     = net_check_msgflags(L, 3);
@@ -2131,7 +2132,7 @@ static int recvfrom_lua(lua_State *L)
 
 static int recvfd_lua(lua_State *L)
 {
-    net_socket_t *s        = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s        = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int flg                = net_check_msgflags(L, 2);
     char empty_iov_base    = 0;
     struct iovec empty_iov = {
@@ -2200,7 +2201,7 @@ static int recvfd_lua(lua_State *L)
 
 static int recvmsg_lua(lua_State *L)
 {
-    net_socket_t *s                = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s                = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     // arg 2 : bufsize (optional, integer)
     lua_Integer bufsize            = lauxh_optinteger(L, 2, 0);
     // arg 3 : cmsgbuf (optional, integer)
@@ -2343,7 +2344,7 @@ static int recvmsg_lua(lua_State *L)
 
 static int write_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     size_t len      = 0;
     const char *buf = lauxh_checklstring(L, 2, &len);
     ssize_t rv      = 0;
@@ -2385,7 +2386,7 @@ static int write_lua(lua_State *L)
 
 static int read_lua(lua_State *L)
 {
-    net_socket_t *s  = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s  = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     lua_Integer size = lauxh_optinteger(L, 2, DEFAULT_RECVSIZE);
     size_t len       = 0;
     char *buf        = NULL;
@@ -2434,7 +2435,7 @@ static int read_lua(lua_State *L)
 
 static int connect_lua(lua_State *L)
 {
-    net_socket_t *s      = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s      = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     net_addrinfo_t *info = lauxh_checkudata(L, 2, NET_ADDRINFO_MT);
 
     if (connect(s->fd, info->ai.ai_addr, info->ai.ai_addrlen) == 0 ||
@@ -2466,7 +2467,7 @@ static int connect_lua(lua_State *L)
 
 static inline int poll_lua(lua_State *L, int receivable, int sendable)
 {
-    net_socket_t *s   = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s   = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     lua_Number sec    = luaL_optnumber(L, 2, 0);
     int except        = lauxh_optboolean(L, 3, 0);
     struct pollfd pfd = {
@@ -2563,7 +2564,7 @@ static int recvable_lua(lua_State *L)
 
 static int bind_lua(lua_State *L)
 {
-    net_socket_t *s      = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s      = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     net_addrinfo_t *info = lauxh_checkudata(L, 2, NET_ADDRINFO_MT);
 
     if (bind(s->fd, (struct sockaddr *)info->ai.ai_addr, info->ai.ai_addrlen) ==
@@ -2580,7 +2581,7 @@ static int bind_lua(lua_State *L)
 
 static int protocol_lua(lua_State *L)
 {
-    net_socket_t *s  = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s  = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     const char *name = net_protocol_name(s->protocol);
 
     if (!name) {
@@ -2592,7 +2593,7 @@ static int protocol_lua(lua_State *L)
 
 static int socktype_lua(lua_State *L)
 {
-    net_socket_t *s  = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s  = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     const char *name = net_socktype_name(s->socktype);
 
     if (!name) {
@@ -2604,7 +2605,7 @@ static int socktype_lua(lua_State *L)
 
 static int family_lua(lua_State *L)
 {
-    net_socket_t *s  = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s  = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     const char *name = net_family_name(s->family);
 
     if (!name) {
@@ -2616,20 +2617,20 @@ static int family_lua(lua_State *L)
 
 static int fd_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     lua_pushinteger(L, s->fd);
     return 1;
 }
 
 static int tostring_lua(lua_State *L)
 {
-    lua_pushfstring(L, SOCKET_MT ": %p", lua_touserdata(L, 1));
+    lua_pushfstring(L, NET_SOCKET_MT ": %p", lua_touserdata(L, 1));
     return 1;
 }
 
 static int gc_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     // Release the gc thread reference unconditionally.  A constructor
     // failure path may leave fd == -1 with the gc thread still anchored
@@ -2646,7 +2647,7 @@ static int gc_lua(lua_State *L)
 
 static int dup_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
 
     // Initialize the new socket object with the same properties as the
     // original socket.  fd stays -1 until dup() succeeds, so a failure
@@ -2677,19 +2678,19 @@ static int dup_lua(lua_State *L)
 
 static int delgcfn_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     return net_gcthread_del(L, s, 2);
 }
 
 static int addgcfn_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     return net_gcthread_add(L, s, 2);
 }
 
 static int unwrap_lua(lua_State *L)
 {
-    net_socket_t *s = lauxh_checkudata(L, 1, SOCKET_MT);
+    net_socket_t *s = lauxh_checkudata(L, 1, NET_SOCKET_MT);
     int fd          = s->fd;
 
     if (L == s->gc_thread) {
@@ -3424,7 +3425,7 @@ static int connect_unix_lua(lua_State *L)
 
 LUALIB_API int luaopen_net_socket(lua_State *L)
 {
-    net_gcctx_init(L);
+    net_gcctx_init(L, NET_SOCKET_GC_MT);
     net_scm_rights_init(L);
 
     struct luaL_Reg mmethod[] = {
@@ -3517,7 +3518,7 @@ LUALIB_API int luaopen_net_socket(lua_State *L)
     dostring(L, "require('net.addrinfo')", 0, 0);
 
     // create socket metatable
-    luaL_newmetatable(L, SOCKET_MT);
+    luaL_newmetatable(L, NET_SOCKET_MT);
     // lock metatable
     lauxh_pushnum2tbl(L, "__metatable", 1);
     // metamethods
