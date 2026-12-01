@@ -52,6 +52,8 @@
 #include <string.h>
 #include <sys/types.h>
 
+#define NET_TLS_CONTEXT_GC_MT NET_TLS_CONTEXT_MT ".gcctx"
+
 static int cache_client_session_lua(lua_State *L)
 {
     tls_ctx_t *ctx       = lua_touserdata(L, 1);
@@ -507,7 +509,8 @@ static int get_peer_cert_lua(lua_State *L)
         lua_errno_new(L, EINVAL, "get_peer_cert");
         return 2;
     }
-    data = (peer_cert_t *)net_gcctx_new(L, sizeof(peer_cert_t), free_peer_cert);
+    data = (peer_cert_t *)net_gcctx_new(L, NET_TLS_CONTEXT_GC_MT,
+                                       sizeof(peer_cert_t), free_peer_cert);
     // the peer presented no certificate before / without the handshake; on
     // the server side this is the client certificate, on the client side
     // the server certificate
@@ -1077,7 +1080,7 @@ LUALIB_API int luaopen_net_tls_context(lua_State *L)
     lua_errno_loadlib(L);
     tls_init(L);
     tls_bio_init(L);
-    net_gcctx_init(L);
+    net_gcctx_init(L, NET_TLS_CONTEXT_GC_MT);
 
     lua_createtable(L, 0, 5);
     lauxh_pushfn2tbl(L, "accept", accept_lua);

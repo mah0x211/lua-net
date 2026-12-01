@@ -32,22 +32,24 @@ typedef struct net_gcctx net_gcctx_t;
  * How to construct a derived context:
  * 1. Define a structure that embeds `net_gcctx_t` as the first member.
  * 2. Implement a cleanup function that releases all owned resources.
- * 3. Allocate the context using `net_gcctx_new`, passing the cleanup function.
- * 4. Keep the userdata rooted until it is no longer needed.
- * 5. Call `net_gcctx_dispose` to release resources manually, or rely on the
+ * 3. Register a module-specific metatable with `net_gcctx_init`.
+ * 4. Allocate the context with `net_gcctx_new`, passing the same metatable
+ *    name and the cleanup function.
+ * 5. Keep the userdata rooted until it is no longer needed.
+ * 6. Call `net_gcctx_dispose` to release resources manually, or rely on the
  *    `__gc` metamethod for automatic cleanup.
  */
 struct net_gcctx {
     void (*gc)(lua_State *L, net_gcctx_t *ctx);
 };
 
-/* Register the shared metatable before allocating any contexts. */
-void net_gcctx_init(lua_State *L);
+/* Register the module-specific metatable before allocating any contexts. */
+void net_gcctx_init(lua_State *L, const char *tname);
 
-/* Allocate zeroed userdata and leave it on the stack. size must include
- * the common header as the first member. Keep it rooted until disposal
- * or ownership transfer. gc must not raise errors or yield. */
-net_gcctx_t *net_gcctx_new(lua_State *L, size_t size,
+/* Allocate zeroed userdata with the registered tname and leave it on the
+ * stack. size must include the common header as the first member. Keep it
+ * rooted until disposal or ownership transfer. gc must not raise or yield. */
+net_gcctx_t *net_gcctx_new(lua_State *L, const char *tname, size_t size,
                            void (*gc)(lua_State *L, net_gcctx_t *ctx));
 
 /* Release owned resources once. Also used by the __gc metamethod. */
