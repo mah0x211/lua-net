@@ -323,7 +323,8 @@ static void result_stack_limit_test(void)
     prime_refs(L);
     size_t refs = thread_refs(L);
 #if LUA_VERSION_NUM == 501
-    int count = LUAI_MAXCSTACK - 2;
+    // The results alone fit, but luaL_unref needs one more slot.
+    int count = LUAI_MAXCSTACK - LUA_MINSTACK;
 #else
     int count = LUAI_MAXSTACK - 17;
 #endif
