@@ -31,6 +31,28 @@ When the corresponding timeout is unset or zero, the library defaults apply
 send-side operations); once the deadline elapses, the operation returns
 with the `timeout` indication instead of looping forever.
 
+### Continuing after a write timeout
+
+TLS encrypts plaintext in whole records before handing them to the
+transport. When `sock:write()` / `sock:send()` (or `sock:writesync()` /
+`sock:sendsync()`, which call them) returns with the `timeout` indication,
+a record may still be queued inside OpenSSL while its plaintext is not
+counted in the returned `len`. OpenSSL requires a write interrupted this way
+to be repeated with the same data (see
+[SSL_write(3)](https://docs.openssl.org/master/man3/SSL_write/)), so this
+library passes that requirement on to the caller. After a write timeout,
+either:
+
+- close the connection, or
+- resend the whole unsent remainder `str:sub(len + 1)` in a single call;
+  appending more data after the remainder is allowed.
+
+Do not split the remainder into smaller writes and do not write other data
+instead: a shorter write can fail with a fatal TLS error, and other data
+lets the queued record reach the peer in its place. Unlike a plain socket,
+part of `str` may reach the peer even when `len` is `0`. After a write
+returns an error, close the connection.
+
 See the [TLS compatibility notes](net_tls.md#tls-compatibility-notes) for
 ALPN negotiation and renegotiation policy.
 
@@ -142,6 +164,8 @@ write a message to a socket.
 - `len:integer`: the number of bytes written. Always a number: check `err` for the outcome; `len` reports how many bytes were accepted before a failure (`0` when none were).
 - `err:error`: error object.
 - `timeout:boolean`: `true` if operation has timed out; `len` still reports the bytes accepted so far.
+
+**NOTE:** after a timeout, close the connection or resend `str:sub(len + 1)` as a whole; see [Continuing after a write timeout](#continuing-after-a-write-timeout).
 
 
 ## len, err, timeout = sock:send( str )
