@@ -1,4 +1,3 @@
-local rlimit = require('testcase.rlimit')
 local assert = require('assert')
 local cert_fixtures = require('test.tls.cert_fixtures')
 local mkdir = require('mkdir')
@@ -32,20 +31,6 @@ local function new()
     local CERT_DIR
     local CLIENT_CONFIG
     local TESTFILE
-
-    local RLIMIT_NOFILE
-
-    local function revert_rlimit_nofile()
-        if RLIMIT_NOFILE then
-            assert(rlimit('nofile', RLIMIT_NOFILE.cur, RLIMIT_NOFILE.max))
-            RLIMIT_NOFILE = nil
-        end
-    end
-
-    local function stash_rlimit_nofile()
-        revert_rlimit_nofile()
-        RLIMIT_NOFILE = assert(rlimit('nofile'))
-    end
 
     local TMPPATHS = {}
 
@@ -94,7 +79,6 @@ local function new()
             CERT_DIR = nil
             SERVER_CONFIG = nil
         end
-        revert_rlimit_nofile()
     end
 
     local function after_each()
@@ -102,8 +86,6 @@ local function new()
             os.remove(TMPPATHS[i])
             TMPPATHS[i] = nil
         end
-
-        revert_rlimit_nofile()
     end
 
     return {
@@ -111,8 +93,6 @@ local function new()
         new_tls_client = new_tls_client,
         tmpname = tmpname,
         get_server_config = get_server_config,
-        stash_rlimit_nofile = stash_rlimit_nofile,
-        revert_rlimit_nofile = revert_rlimit_nofile,
         before_all = before_all,
         after_all = after_all,
         after_each = after_each,

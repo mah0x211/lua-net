@@ -15,13 +15,9 @@ dependencies = {
     "configh >= 0.6.0",
     "errno >= 0.3.0",
     "error >= 0.8.0",
-    "fstat >= 0.2.3",
     "gpoll >= 0.8",
     "metamodule >= 0.3.3",
     "lauxhlib >= 0.6.2",
-    "io-isfile >= 0.1.0",
-    "io-fopen >= 0.1.3",
-    "io-pread >= 0.1.0",
     "time-clock >= 0.5.0",
     "xpcall >= 0.2.0",
 }

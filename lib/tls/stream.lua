@@ -23,137 +23,71 @@
 -- lua-net
 -- Created by Masatoshi Teruya on 15/11/15.
 --
--- assign to local
-local sub = string.sub
-local fopen = require('io.fopen')
-local isfile = require('io.isfile')
-local pread = require('io.pread')
-local fstat = require('fstat')
-local is_uint = require('lauxhlib.is').uint
-local new_errno = require('errno').new
-local errorf = require('error').format
--- constants
-local DEFAULT_SEND_BUFSIZ = 4096 * 4 -- 16KB
-
 --- @class net.tls.stream.Socket : net.stream.Socket, net.tls.Socket
 local Socket = {}
 
---- tofile
---- @param f file*|integer|string
---- @return file*? f
---- @return any err
-local function tofile(f)
-    if isfile(f) then
-        return f --[[@as file*]]
-    end
-    return fopen(f)
-end
-
 --- sendfile
---- @param f file*|integer|string
---- @param bytes integer?
---- @param offset? integer
---- @return integer? len
+--- Same contract as net.stream.Socket:sendfile. Each iteration sends at most
+--- one TLS record read from the file at the current offset; a call retried
+--- after WANT_READ / WANT_WRITE reads the same data again, so the file must
+--- not shrink during the transfer.
+--- @param fd integer|file*
+--- @param bytes integer
+--- @param offset integer?
+--- @return integer len
 --- @return any err
 --- @return boolean? timeout
-function Socket:sendfile(f, bytes, offset)
-    local file, err = tofile(f)
-    if not file then
-        return nil, errorf('failed to tofile()', err)
-    end
-    -- a file opened from a path / fd is owned by this call: waiting for
-    -- the GC to close it would hold the descriptor open (one per call)
-    -- and can exhaust the process open-file limit
-    local close_file = function()
-        if f ~= file then
-            file:close()
+function Socket:sendfile(fd, bytes, offset)
+    local ok, err, timeout
+
+    -- perform handshake if not yet; it is bounded by its own send deadline.
+    if not self.handshaked then
+        ok, err, timeout = self:handshake()
+        if not ok then
+            return 0, err, timeout
         end
     end
+
+    local deadline = self:get_send_deadline()
+    local tls, sendfile = self.tls, self.tls.sendfile
+    local sent = 0
 
     if offset == nil then
         offset = 0
-    elseif not is_uint(offset) then
-        close_file()
-        return nil, new_errno('EINVAL', 'offset must be an nil or uint')
     end
 
-    if bytes == nil then
-        -- send remaining content starting at offset; without subtracting the
-        -- offset, sendfile(f, nil, N>0) would try to transfer stat.size
-        -- bytes and drive pread past EOF.
-        local stat
-        stat, err = fstat(file)
-        if not stat then
-            close_file()
-            return nil, err
+    while true do
+        local len, want
+        len, err, want = sendfile(tls, fd, bytes, offset)
+        if not len then
+            return sent, err
         end
-
-        -- calculate remaining bytes to send
-        bytes = stat.size - offset
-        if bytes <= 0 then
-            close_file()
-            return 0
-        end
-    elseif not is_uint(bytes) then
-        close_file()
-        return nil, new_errno('EINVAL', 'bytes must be an nil or uint')
-    elseif bytes <= 0 then
-        -- nothing to send
-        close_file()
-        return 0
-    end
-
-    local bufsiz
-    bufsiz, err = self:sndbuf()
-    if err then
-        close_file()
-        return nil, err
-    elseif bufsiz > DEFAULT_SEND_BUFSIZ then
-        -- prevent to allocate a large buffer size
-        bufsiz = DEFAULT_SEND_BUFSIZ
-    end
-
-    local remain = bytes
-    local sent = 0
-    local data = ''
-    repeat
-        if remain > 0 then
-            local nread = remain < bufsiz and remain or bufsiz
-            local s
-            s, err = pread(file, nread, offset + sent)
-            if not s then
-                close_file()
-                return sent, err
-            elseif #s == 0 then
-                -- reached end-of-file before satisfying the requested byte
-                -- count; return what has been sent rather than spinning on
-                -- a pread that keeps returning the empty string.
-                close_file()
-                return sent
-            end
-            data = data .. s
-        end
-
-        -- send a content
-        local len, serr, timeout = self:send(data)
-        -- Go style: send always reports a numeric sent count.
+        -- update a bytes sent
         sent = sent + len
 
-        if serr then
-            close_file()
-            return sent, serr
-        elseif timeout then
-            close_file()
-            return sent, nil, timeout
+        local done, sec = deadline:is_done()
+        if done then
+            return sent, nil, true
+        elseif not want then
+            -- drain the newly encrypted record(s) to fd
+            ok, err, timeout = self:bio_drain(sec)
+            if not ok then
+                return sent, err, timeout
+            elseif len == 0 or len == bytes then
+                -- reached end-of-file or sent all requested bytes
+                return sent
+            end
+        else
+            local eof
+            ok, err, timeout, eof = self:poll_wait(want, sec)
+            if not ok and not eof then
+                return sent, err, timeout
+            end
         end
 
-        -- update a remain bytes
-        data = sub(data, len + 1)
-        remain = remain - len
-    until remain == 0 and #data == 0
-
-    close_file()
-    return sent
+        bytes = bytes - len
+        offset = offset + len
+    end
 end
 
 require('metamodule').new.Socket(Socket, 'net.stream.Socket', 'net.tls.Socket')
