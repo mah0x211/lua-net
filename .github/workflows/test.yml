@@ -88,6 +88,7 @@ jobs:
         luarocks install assert
         luarocks install exec
         luarocks install io-fileno
+        luarocks install io-fopen
         luarocks install io-wait
         luarocks install newstate
         luarocks install memlimit

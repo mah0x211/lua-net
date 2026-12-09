@@ -125,3 +125,86 @@ function testcase.write_resends_remainder_after_timeout()
     assert.is_nil(stat.sigterm)
     assert.equal(stat.exit, 0)
 end
+
+function testcase.sendfile_resends_remainder_after_timeout()
+    -- sendfile() over TLS reads the file again on every call. Resending
+    -- with offset + len and bytes - len after a timeout completes the
+    -- stream as long as the file is left unchanged. A small send buffer
+    -- makes the TLS layer report WANT repeatedly during the transfer.
+    local path = support.tmpname()
+    local msg = new_payload(128 * 1024)
+    local f = assert(io.open(path, 'w+'))
+    assert(f:write(msg))
+    assert(f:flush())
+
+    local host = '127.0.0.1'
+    local s = assert(inet.server.new(host, 0, {
+        reuseaddr = true,
+        reuseport = true,
+        tlscfg = get_server_config(),
+    }))
+    assert(s:listen())
+    local port = assert(s:getsockname()):port()
+    local parent_signal, child_signal = assert(socketpair())
+
+    local p = assert(fork())
+    if p:is_child() then
+        run_child(function()
+            s:close()
+            f:close()
+            parent_signal:close()
+            local c = assert(inet.client.new(host, port, {
+                tlscfg = CLIENT_CONFIG,
+            }))
+            assert(c:handshake())
+            assert(child_signal:read())
+            child_signal:close()
+
+            local buf = {}
+            while true do
+                local chunk = c:read()
+                if not chunk then
+                    break
+                end
+                buf[#buf + 1] = chunk
+            end
+            c:close()
+            local rcv = table.concat(buf)
+            assert.equal(#rcv, #msg)
+            assert(rcv == msg, 'received data differs from the file')
+        end)
+    end
+
+    child_signal:close()
+    local peer = assert(s:accept())
+    -- the server constructor takes no buffer size option. Fixing SO_SNDBUF
+    -- stops Linux send buffer autotuning from absorbing the whole payload,
+    -- which would let the write finish without a timeout. The reader keeps
+    -- its default receive buffer: with a few KiB, the Linux loopback
+    -- transfer stalls after the reader resumes and the final write times out.
+    assert(peer:sndbuf(4096))
+    assert(peer:handshake())
+
+    assert(peer:sndtimeo(0.2))
+    local len, err, timeout = peer:sendfile(f, #msg, 0)
+    assert.is_nil(err)
+    assert.is_true(timeout)
+    assert.greater(len, 0)
+    assert.less(len, #msg)
+    local offset = len
+
+    assert(parent_signal:write('x'))
+    parent_signal:close()
+    assert(peer:sndtimeo(10))
+    len, err, timeout = peer:sendfile(f, #msg - offset, offset)
+    assert.is_nil(err)
+    assert.is_nil(timeout)
+    assert.equal(len, #msg - offset)
+
+    peer:close()
+    s:close()
+    f:close()
+    local stat = assert(p:wait())
+    assert.is_nil(stat.sigterm)
+    assert.equal(stat.exit, 0)
+end

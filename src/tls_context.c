@@ -30,6 +30,7 @@
  */
 // project
 #include "gcctx.h"
+#include "net_socket.h"
 #include "optcheck.h"
 #include "pcall.h"
 #include "tls.h"
@@ -50,7 +51,10 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #define NET_TLS_CONTEXT_GC_MT NET_TLS_CONTEXT_MT ".gcctx"
 
@@ -174,28 +178,17 @@ static int handshake_lua(lua_State *L)
     }
 }
 
-static int write_lua(lua_State *L)
+// Write len bytes of plaintext with SSL_write() and push the result:
+// (len) when all bytes were consumed, (consumed, nil, want) when another
+// write is required, nothing when the peer closed the connection, or
+// (nil, err) on failure.  errop names the operation in the error.
+static int push_ssl_write(lua_State *L, tls_ctx_t *ctx, const void *buf,
+                          size_t len, const char *errop)
 {
-    tls_ctx_t *ctx  = lauxh_checkudata(L, 1, NET_TLS_CONTEXT_MT);
-    size_t len      = 0;
-    const char *buf = lauxh_checklstring(L, 2, &len);
     // SSL_write() takes int; clamp to INT_MAX so a buffer larger than
     // INT_MAX is written in chunks instead of being truncated.
-    int chunk       = (len > (size_t)INT_MAX) ? INT_MAX : (int)len;
-    ssize_t rv      = 0;
-
-    if (!ctx->ssl) {
-        lua_pushnil(L);
-        lua_errno_new(L, EINVAL, "write");
-        return 2;
-    } else if (len == 0) {
-        // nothing to write; reject like the plain socket write instead of
-        // silently succeeding, and never reach SSL_write
-        lua_pushnil(L);
-        errno = EINVAL;
-        lua_errno_new(L, errno, "write");
-        return 2;
-    }
+    int chunk  = (len > (size_t)INT_MAX) ? INT_MAX : (int)len;
+    ssize_t rv = 0;
 
     ERR_clear_error();
     rv = SSL_write(ctx->ssl, buf, chunk);
@@ -231,9 +224,99 @@ static int write_lua(lua_State *L)
 
     default:
         lua_pushnil(L);
-        tls_push_error(L, "write.SSL_write", "failed to write data");
+        tls_push_error(L, errop, "failed to write data");
         return 2;
     }
+}
+
+static int write_lua(lua_State *L)
+{
+    tls_ctx_t *ctx  = lauxh_checkudata(L, 1, NET_TLS_CONTEXT_MT);
+    size_t len      = 0;
+    const char *buf = lauxh_checklstring(L, 2, &len);
+
+    if (!ctx->ssl) {
+        lua_pushnil(L);
+        lua_errno_new(L, EINVAL, "write");
+        return 2;
+    } else if (len == 0) {
+        // nothing to write; reject like the plain socket write instead of
+        // silently succeeding, and never reach SSL_write
+        lua_pushnil(L);
+        errno = EINVAL;
+        lua_errno_new(L, errno, "write");
+        return 2;
+    }
+    return push_ssl_write(L, ctx, buf, len, "write.SSL_write");
+}
+
+// Send at most one TLS record of file data per call.  The call keeps no
+// state: a write retried after WANT_READ / WANT_WRITE reads the file again
+// from the same offset.  OpenSSL requires such a retry to pass the same data
+// with at least the same length, so the chunk length depends only on the
+// arguments and the file, never on socket state such as SO_SNDBUF.
+static int sendfile_lua(lua_State *L)
+{
+    tls_ctx_t *ctx   = lauxh_checkudata(L, 1, NET_TLS_CONTEXT_MT);
+    int fd           = 0;
+    size_t len       = 0;
+    off_t offset     = 0;
+    int nerr         = net_check_sendfile_args(L, &fd, &len, &offset);
+    int socktype     = 0;
+    socklen_t optlen = sizeof(socktype);
+    struct stat st   = {0};
+    ssize_t nread    = 0;
+    unsigned char buf[TLS_MAX_PLAIN_LENGTH];
+
+    if (nerr) {
+        return nerr;
+    } else if (!ctx->ssl || !ctx->bio) {
+        // the connection has been closed
+        lua_pushnil(L);
+        errno = EBADF;
+        lua_errno_new(L, errno, "sendfile");
+        return 2;
+    }
+
+    // Validate the output socket before inspecting the file or returning EOF.
+    if (getsockopt(ctx->bio->fd, SOL_SOCKET, SO_TYPE, &socktype, &optlen) !=
+            0 ||
+        fstat(fd, &st) != 0) {
+        lua_pushnil(L);
+        lua_errno_new(L, errno, "sendfile");
+        return 2;
+    } else if (offset >= st.st_size) {
+        // reached end-of-file
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+
+    // Clamp the request to the remaining file data and to one record.
+    if (len > (uintmax_t)(st.st_size - offset)) {
+        len = (size_t)(st.st_size - offset);
+    }
+    if (len > sizeof(buf)) {
+        len = sizeof(buf);
+    }
+
+    nread = pread(fd, buf, len, offset);
+    if (nread == 0) {
+        // reached end-of-file
+        lua_pushinteger(L, 0);
+        return 1;
+    } else if (nread == -1) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+            // again; the caller retries with the same arguments
+            lua_pushinteger(L, 0);
+            lua_pushnil(L);
+            lua_pushinteger(L, SSL_ERROR_WANT_WRITE);
+            return 3;
+        }
+        lua_pushnil(L);
+        lua_errno_new(L, errno, "sendfile");
+        return 2;
+    }
+    return push_ssl_write(L, ctx, buf, (size_t)nread, "sendfile.SSL_write");
 }
 
 static int read_lua(lua_State *L)
@@ -510,7 +593,7 @@ static int get_peer_cert_lua(lua_State *L)
         return 2;
     }
     data = (peer_cert_t *)net_gcctx_new(L, NET_TLS_CONTEXT_GC_MT,
-                                       sizeof(peer_cert_t), free_peer_cert);
+                                        sizeof(peer_cert_t), free_peer_cert);
     // the peer presented no certificate before / without the handshake; on
     // the server side this is the client certificate, on the client side
     // the server certificate
@@ -1060,6 +1143,7 @@ LUALIB_API int luaopen_net_tls_context(lua_State *L)
         {"get_bio",           get_bio_lua          },
         {"read",              read_lua             },
         {"write",             write_lua            },
+        {"sendfile",          sendfile_lua         },
         {"close",             close_lua            },
         {"shutdown",          shutdown_lua         },
         {"handshake",         handshake_lua        },

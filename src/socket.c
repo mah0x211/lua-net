@@ -1296,8 +1296,8 @@ static int acceptfd_lua(lua_State *L)
         addrlen = &saddrlen;
         // create a new garbage-collected context for the accepted file
         // descriptor
-        ctx = (acceptfd_ctx_t *)net_gcctx_new(L, NET_SOCKET_GC_MT,
-                                            sizeof(acceptfd_ctx_t), acceptfd_gc);
+        ctx     = (acceptfd_ctx_t *)net_gcctx_new(
+            L, NET_SOCKET_GC_MT, sizeof(acceptfd_ctx_t), acceptfd_gc);
         ctx->fd = -1;
     }
 
@@ -1691,47 +1691,6 @@ static int sendmsg_lua(lua_State *L)
     return 4;
 }
 
-// Largest value representable in off_t; sendfile offsets beyond it have no
-// valid file position to address.
-#define NET_OFF_MAX ((UINTMAX_C(1) << (sizeof(off_t) * CHAR_BIT - 1)) - 1)
-
-// Validate the fd (index 2), size (index 3) and offset (index 4) arguments
-// common to every sendfile_lua variant.  Index 2 accepts an integer fd or a
-// FILE*; the integer form is range-checked before the cast to int because
-// narrowing an out-of-range lua_Integer would wrap onto an unrelated
-// descriptor number.  Casting a negative lua_Integer straight to size_t
-// turns -1 into SIZE_MAX, and an offset beyond NET_OFF_MAX would silently
-// truncate when narrowed to off_t, so the checks live on the signed source
-// values before the casts.  On success writes fd/size/offset to *out_fd /
-// *out_len / *out_off and returns 0.  On failure pushes (nil, EINVAL error)
-// and returns the Lua-side return count so the caller can propagate it
-// verbatim.
-static int check_sendfile_args(lua_State *L, int *out_fd, size_t *out_len,
-                               off_t *out_off)
-{
-    lua_Integer fd   = 0;
-    lua_Integer size = lauxh_checkinteger(L, 3);
-    lua_Integer off  = lauxh_optinteger(L, 4, 0);
-
-    if (lauxh_isinteger(L, 2)) {
-        fd = lua_tointeger(L, 2);
-    } else {
-        fd = fileno(lauxh_checkfile(L, 2));
-    }
-
-    if (fd < 0 || fd > INT_MAX || size <= 0 || (uintmax_t)size > SIZE_MAX ||
-        off < 0 || (uintmax_t)off > NET_OFF_MAX) {
-        lua_pushnil(L);
-        errno = EINVAL;
-        lua_errno_new(L, errno, "sendfile");
-        return 2;
-    }
-    *out_fd  = (int)fd;
-    *out_len = (size_t)size;
-    *out_off = (off_t)off;
-    return 0;
-}
-
 #if defined(HAVE_SENDFILE)
 
 # if defined(__linux__)
@@ -1744,7 +1703,7 @@ static int sendfile_lua(lua_State *L)
     size_t len      = 0;
     off_t offset    = 0;
     ssize_t rv      = 0;
-    int nerr        = check_sendfile_args(L, &fd, &len, &offset);
+    int nerr        = net_check_sendfile_args(L, &fd, &len, &offset);
 
     if (nerr) {
         return nerr;
@@ -1786,7 +1745,7 @@ static int sendfile_lua(lua_State *L)
     int fd          = 0;
     size_t size     = 0;
     off_t offset    = 0;
-    int nerr        = check_sendfile_args(L, &fd, &size, &offset);
+    int nerr        = net_check_sendfile_args(L, &fd, &size, &offset);
     off_t len       = (off_t)size;
 
     if (nerr) {
@@ -1827,7 +1786,7 @@ static int sendfile_lua(lua_State *L)
     size_t len      = 0;
     off_t offset    = 0;
     off_t nbytes    = 0;
-    int nerr        = check_sendfile_args(L, &fd, &len, &offset);
+    int nerr        = net_check_sendfile_args(L, &fd, &len, &offset);
 
     if (nerr) {
         // invalid arguments
@@ -1888,7 +1847,7 @@ static int sendfile_lua(lua_State *L)
     int fd           = 0;
     size_t len       = 0;
     off_t offset     = 0;
-    int nerr         = check_sendfile_args(L, &fd, &len, &offset);
+    int nerr         = net_check_sendfile_args(L, &fd, &len, &offset);
     size_t bufsize   = len;
     char *buf        = NULL;
     char *chunk      = NULL;

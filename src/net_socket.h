@@ -50,6 +50,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <ifaddrs.h>
+#include <limits.h>
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -57,10 +58,12 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/types.h>
 #include <sys/uio.h>
 #include <sys/un.h>
 #include <time.h>
@@ -325,6 +328,48 @@ static inline net_socket_t *net_socket_new(lua_State *L, net_socket_t init)
     luaL_getmetatable(L, NET_SOCKET_MT);
     lua_setmetatable(L, -2);
     return s;
+}
+
+// Largest value representable in off_t; sendfile offsets beyond it have no
+// valid file position to address.
+#define NET_OFF_MAX ((UINTMAX_C(1) << (sizeof(off_t) * CHAR_BIT - 1)) - 1)
+
+// Validate the fd (index 2), size (index 3) and offset (index 4) arguments
+// shared by the plain socket and TLS sendfile methods, so both accept and
+// reject exactly the same values.  Index 2 accepts an integer fd or a
+// FILE*; the integer form is range-checked before the cast to int because
+// narrowing an out-of-range lua_Integer would wrap onto an unrelated
+// descriptor number.  Casting a negative lua_Integer straight to size_t
+// turns -1 into SIZE_MAX, and an offset beyond NET_OFF_MAX would silently
+// truncate when narrowed to off_t, so the checks live on the signed source
+// values before the casts.  On success writes fd/size/offset to *out_fd /
+// *out_len / *out_off and returns 0.  On failure pushes (nil, EINVAL error)
+// and returns the Lua-side return count so the caller can propagate it
+// verbatim.
+static inline int net_check_sendfile_args(lua_State *L, int *out_fd,
+                                          size_t *out_len, off_t *out_off)
+{
+    lua_Integer fd   = 0;
+    lua_Integer size = lauxh_checkinteger(L, 3);
+    lua_Integer off  = lauxh_optinteger(L, 4, 0);
+
+    if (lauxh_isinteger(L, 2)) {
+        fd = lua_tointeger(L, 2);
+    } else {
+        fd = fileno(lauxh_checkfile(L, 2));
+    }
+
+    if (fd < 0 || fd > INT_MAX || size <= 0 || (uintmax_t)size > SIZE_MAX ||
+        off < 0 || (uintmax_t)off > NET_OFF_MAX) {
+        lua_pushnil(L);
+        errno = EINVAL;
+        lua_errno_new(L, errno, "sendfile");
+        return 2;
+    }
+    *out_fd  = (int)fd;
+    *out_len = (size_t)size;
+    *out_off = (off_t)off;
+    return 0;
 }
 
 #endif // net_socket_h
