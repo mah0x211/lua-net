@@ -108,6 +108,33 @@ function testcase.new_server_rejects_wrong_option_types()
             true,
             'function',
         },
+        -- values that the Lua API would convert or reject by itself must
+        -- still be reported as errors of the named option
+        {
+            'protocol',
+            1,
+            'string, got number',
+        },
+        {
+            'cipher',
+            1,
+            'string, got number',
+        },
+        {
+            'cache',
+            'x',
+            'net.tls.cache, got string',
+        },
+        {
+            'verify_depth',
+            1.5,
+            'uint',
+        },
+        {
+            'session_timeout',
+            1.5,
+            'integer',
+        },
     }) do
         local field, value, expected = case[1], case[2], case[3]
         local opts = {

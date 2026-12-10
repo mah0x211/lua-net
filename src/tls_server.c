@@ -260,8 +260,11 @@ static int sni_callback_closure(lua_State *L)
     lua_pushvalue(L, lua_upvalueindex(1));
     lua_pushvalue(L, 1);
     lua_call(L, 1, 1);
-    if (!lua_isnoneornil(L, -1)) {
-        luaL_checkudata(L, -1, NET_TLS_SERVER_MT);
+    if (!lua_isnoneornil(L, -1) &&
+        !lauxh_isuserdataof(L, -1, NET_TLS_SERVER_MT)) {
+        return luaL_error(
+            L, "sni_callback must return " NET_TLS_SERVER_MT " or nil, got %s",
+            luaL_typename(L, -1));
     }
     return 1;
 }
@@ -428,7 +431,10 @@ static int check_opt_verify_depth(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must be integer, got %s", name,
                           luaL_typename(L, -1));
     }
-    depth = lauxh_checkinteger(L, -1);
+    if (!lauxh_isinteger(L, -1)) {
+        return luaL_error(L, "opts.%s must be uint", name);
+    }
+    depth = lua_tointeger(L, -1);
     if (depth < 0 || depth > INT_MAX) {
         return luaL_error(L, "opts.%s must be uint", name);
     }
@@ -507,8 +513,12 @@ static int check_opt_crls(lua_State *L, const char *name, void *ctx)
 static int check_opt_cache(lua_State *L, const char *name, void *ctx)
 {
     server_opts_t *opts = ctx;
-    (void)name;
-    opts->cache = luaL_checkudata(L, -1, NET_TLS_CACHE_MT);
+
+    if (!lauxh_isuserdataof(L, -1, NET_TLS_CACHE_MT)) {
+        return luaL_error(L, "opts.%s must be " NET_TLS_CACHE_MT ", got %s",
+                          name, luaL_typename(L, -1));
+    }
+    opts->cache = lua_touserdata(L, -1);
     return 0;
 }
 
@@ -524,7 +534,10 @@ static int check_opt_sess_timeout(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must be integer, got %s", name,
                           luaL_typename(L, -1));
     }
-    timeout = lauxh_checkinteger(L, -1);
+    if (!lauxh_isinteger(L, -1)) {
+        return luaL_error(L, "opts.%s must be integer", name);
+    }
+    timeout = lua_tointeger(L, -1);
     if (timeout > LONG_MAX) {
         return luaL_error(L, "opts.%s is too large", name);
     }
@@ -539,12 +552,14 @@ static int check_opt_cipher(lua_State *L, const char *name, void *ctx)
 {
     server_opts_t *opts = ctx;
     size_t len          = 0;
-    const char *s       = lua_tolstring(L, -1, &len);
+    const char *s       = NULL;
 
+    // check the type first: lua_tolstring() would convert a number in place
     if (lua_type(L, -1) != LUA_TSTRING) {
         return luaL_error(L, "opts.%s must be string, got %s", name,
                           luaL_typename(L, -1));
     }
+    s = lua_tolstring(L, -1, &len);
     for (int i = 0; TLS_CIPHER_SUITES[i]; i++) {
         if (STR_EQ(s, len, TLS_CIPHER_SUITES[i],
                    strlen(TLS_CIPHER_SUITES[i]))) {
@@ -562,12 +577,14 @@ static int check_opt_protocol(lua_State *L, const char *name, void *ctx)
 {
     server_opts_t *opts = ctx;
     size_t len          = 0;
-    const char *s       = lua_tolstring(L, -1, &len);
+    const char *s       = NULL;
 
+    // check the type first: lua_tolstring() would convert a number in place
     if (lua_type(L, -1) != LUA_TSTRING) {
         return luaL_error(L, "opts.%s must be string, got %s", name,
                           luaL_typename(L, -1));
     }
+    s = lua_tolstring(L, -1, &len);
     for (int i = 0; TLS_PROTOCOLS[i]; i++) {
         if (STR_EQ(s, len, TLS_PROTOCOLS[i], strlen(TLS_PROTOCOLS[i]))) {
             opts->protocol = i;
