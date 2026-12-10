@@ -72,6 +72,20 @@ typedef struct {
     tls_cache_t *cache;
 } client_opts_t;
 
+/**
+ * @brief Keep the option value at -1 alive until new_lua() returns.
+ *
+ * The parsed options hold pointers into Lua values, and the opts table can
+ * lose its fields before they are used: opts.alpn is read with lua_getfield(),
+ * which may run __index. A copy below the iterator's key/value pair roots the
+ * value on the stack.
+ */
+static inline void keep_opt_value(lua_State *L)
+{
+    lua_pushvalue(L, -1);
+    lua_insert(L, 2);
+}
+
 static int check_opt_cert(lua_State *L, const char *name, void *ctx)
 {
     client_opts_t *opts = ctx;
@@ -87,10 +101,7 @@ static int check_opt_cert(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must not contain NUL", name);
     }
     opts->cert = value;
-    // Keep the path below the iterator's key/value pair, including if a
-    // later option callback removes it from the caller's table.
-    lua_pushvalue(L, -1);
-    lua_insert(L, 2);
+    keep_opt_value(L);
     return 0;
 }
 
@@ -109,8 +120,7 @@ static int check_opt_key(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must not contain NUL", name);
     }
     opts->key = value;
-    lua_pushvalue(L, -1);
-    lua_insert(L, 2);
+    keep_opt_value(L);
     return 0;
 }
 
@@ -240,6 +250,7 @@ static int check_opt_cafile(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must not contain NUL", name);
     }
     opts->cafile = value;
+    keep_opt_value(L);
     return 0;
 }
 
@@ -261,6 +272,7 @@ static int check_opt_capath(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must not contain NUL", name);
     }
     opts->capath = value;
+    keep_opt_value(L);
     return 0;
 }
 
@@ -276,6 +288,7 @@ static int check_opt_crls(lua_State *L, const char *name, void *ctx)
                           luaL_typename(L, -1));
     }
     opts->crls = lua_tolstring(L, -1, &opts->crls_len);
+    keep_opt_value(L);
     return 0;
 }
 
@@ -284,6 +297,7 @@ static int check_opt_cache(lua_State *L, const char *name, void *ctx)
     client_opts_t *opts = ctx;
     (void)name;
     opts->cache = luaL_checkudata(L, -1, NET_TLS_CACHE_MT);
+    keep_opt_value(L);
     return 0;
 }
 
