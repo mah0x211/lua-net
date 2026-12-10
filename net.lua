@@ -62,6 +62,7 @@ local DEFAULT_RECV_TIMEOUT = 330
 --- @field sock socket
 --- @field tls? userdata
 --- @field tls_bio? userdata|false
+--- @field bufcap? integer
 local Socket = {}
 
 --[[
@@ -139,7 +140,7 @@ function Socket:unwait_writable()
 end
 
 --- unwait
---- @private
+--- @protected
 function Socket:unwait()
     local fd = self:fd()
     if fd >= 0 then

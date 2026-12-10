@@ -28,7 +28,7 @@ local WANT_POLLIN = require('net.tls.context').WANT_READ
 local WANT_POLLOUT = require('net.tls.context').WANT_WRITE
 
 --- @class net.tls.Socket : net.Socket
---- @field private handshaked boolean
+--- @field protected handshaked boolean
 local Socket = {}
 
 --- bio_fill core: use the caller's deadline object directly instead of
@@ -77,6 +77,8 @@ end
 --- bio_fill
 --- If sec is omitted, the deadline falls back to rcvtimeo (or the default
 --- max timeout when unset) so the EAGAIN path always has a deadline.
+--- sec is not validated: the caller passes nil or a finite non-negative
+--- number.
 --- @private
 --- @param sec number?
 --- @return boolean ok
@@ -135,7 +137,9 @@ end
 --- bio_drain
 --- If sec is omitted, the deadline falls back to sndtimeo (or the default
 --- max timeout when unset) so the EAGAIN path always has a deadline.
---- @private
+--- sec is not validated: the caller passes nil or a finite non-negative
+--- number.
+--- @protected
 --- @param sec number?
 --- @return boolean ok
 --- @return any err
@@ -177,6 +181,9 @@ end
 --- If sec is omitted, the deadline falls back to rcvtimeo or sndtimeo
 --- according to the want direction (or the default max timeout when the
 --- corresponding timeout is unset).
+--- sec is not validated: the caller passes nil or a finite non-negative
+--- number.
+--- @protected
 --- @param want integer
 --- @param sec number?
 --- @return boolean ok
