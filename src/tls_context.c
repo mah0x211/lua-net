@@ -816,7 +816,10 @@ static int check_opt_bufcap(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must be integer, got %s", name,
                           luaL_typename(L, -1));
     }
-    opts->bufcap = lauxh_checkinteger(L, -1);
+    if (!lauxh_isinteger(L, -1)) {
+        return luaL_error(L, "opts.%s must be integer", name);
+    }
+    opts->bufcap = lua_tointeger(L, -1);
     return 0;
 }
 
