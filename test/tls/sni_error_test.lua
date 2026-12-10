@@ -196,3 +196,39 @@ function testcase.sni_errors_do_not_leak_into_next_connection()
     assert.match(tostring(err), 'current SNI diagnostic', true)
     assert.not_match(tostring(err), 'previous SNI diagnostic', true)
 end
+
+function testcase.sni_error_names_the_wrong_return_type()
+    local other = assert(client({}))
+    for _, protocol in ipairs({
+        'tlsv1.2',
+        'tlsv1.3',
+    }) do
+        for _, case in ipairs({
+            {
+                'string',
+                'www.example.com',
+            },
+            {
+                'number',
+                1,
+            },
+            {
+                'table',
+                {},
+            },
+            {
+                'userdata',
+                other,
+            },
+        }) do
+            local err = exchange(protocol, function()
+                return case[2]
+            end)
+            assert(err)
+            assert.match(tostring(err),
+                         'client_hello_cb: sni_callback ' ..
+                             'must return net.tls.server or nil, got ' ..
+                             case[1], true)
+        end
+    end
+end
