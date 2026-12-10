@@ -78,10 +78,12 @@ close the socket after closing the tls context.
 
 wait until the file descriptor is readable or writable.
 
+this method is intended for subclasses that drive the TLS state machine themselves. it does not validate `sec`; the caller must pass `nil` or a finite non-negative number.
+
 **Parameters**
 
 - `want:integer`: [required file descriptor state](net_tls.md#required-file-descriptor-states).
-- `sec:number?`: timeout seconds; defaults to the deadline derived from `sock:rcvtimeo()` / `sock:sndtimeo()`.
+- `sec:number?`: timeout seconds; defaults to the deadline derived from `sock:rcvtimeo()` / `sock:sndtimeo()` when `nil`.
 
 **Returns**
 
