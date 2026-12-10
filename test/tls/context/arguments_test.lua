@@ -121,6 +121,32 @@ function testcase.connect_rejects_invalid_options()
     end
 end
 
+function testcase.bufcap_rejects_non_integral_numbers()
+    -- a number that is not an integer must be reported as an error of
+    -- opts.bufcap, not as a Lua API error naming a stack slot
+    local server = assert(new_tls_server(get_server_config().cert,
+                                         get_server_config().key))
+    local client = assert(new_tls_client())
+    for _, bufcap in ipairs({
+        1.5,
+        1e300,
+    }) do
+        local err = assert.throws(function()
+            tls_context.accept(server, -1, {
+                bufcap = bufcap,
+            })
+        end)
+        assert.match(err, 'opts.bufcap must be integer', true)
+
+        err = assert.throws(function()
+            tls_context.connect(client, -1, {
+                bufcap = bufcap,
+            })
+        end)
+        assert.match(err, 'opts.bufcap must be integer', true)
+    end
+end
+
 function testcase.connect_options_ignore_index_metamethod()
     local client = assert(new_tls_client())
     local opts = setmetatable({}, {
