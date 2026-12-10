@@ -77,6 +77,28 @@ function testcase.new_client_rejects_wrong_option_types()
             true,
             'string',
         },
+        -- values that the Lua API would convert or reject by itself must
+        -- still be reported as errors of the named option
+        {
+            'protocol',
+            1,
+            'string, got number',
+        },
+        {
+            'cipher',
+            1,
+            'string, got number',
+        },
+        {
+            'cache',
+            'x',
+            'net.tls.cache, got string',
+        },
+        {
+            'verify_depth',
+            1.5,
+            'uint',
+        },
     }) do
         local field, value, expected = case[1], case[2], case[3]
         local err = assert.throws(function()
