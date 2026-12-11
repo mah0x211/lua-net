@@ -439,3 +439,42 @@ function testcase.bio_methods_after_ctx_close()
     sp[1]:close()
     sp[2]:close()
 end
+
+function testcase.bio_finalizer_leaves_an_open_context_intact()
+    -- when a Lua state closes, finalizers run for every object, newest first,
+    -- so the finalizer of a bio runs before the finalizer of the context that
+    -- owns it, and the context then frees an SSL object whose BIOs still use
+    -- the methods and buffers of the bio. Calling the finalizer of the bio
+    -- directly reproduces that order.
+    local sp = assert(socket.pair({
+        socktype = 'stream',
+    }))
+    local client = assert(new_tls_client())
+    local cap = 1048576
+    local ctx = assert(tls_context.connect(client, sp[1]:fd(), {
+        verify_name = false,
+        verify_cert = false,
+        bufcap = cap,
+    }))
+    local bio = assert(ctx:get_bio())
+    getmetatable(bio).__gc(bio)
+    local _, space_len = bio:space()
+    assert.equal(space_len, cap)
+
+    -- the ClientHello goes through the transmit BIO
+    local done, err, want = ctx:handshake()
+    assert.is_false(done)
+    assert.is_nil(err)
+    assert.equal(want, tls_context.WANT_READ)
+    local n = assert(bio:drain())
+    assert.greater(n, 0)
+
+    -- the bio is released with its context
+    assert(ctx:close())
+    local ptr
+    ptr, err = bio:space()
+    assert.is_nil(ptr)
+    assert.equal(err.type, errno.EINVAL)
+    sp[1]:close()
+    sp[2]:close()
+end
