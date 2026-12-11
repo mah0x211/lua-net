@@ -114,6 +114,53 @@ function testcase.new_defaults_and_zero_capacities()
     assert.equal(nsessions, 0)
 end
 
+function testcase.capacities_are_bounds_not_preallocated_sizes()
+    -- a capacity only bounds the number of entries; the stores must grow with
+    -- their entries instead of reserving a slot for every possible entry, so
+    -- a large bound costs nothing until it is used. 1 MiB is far below the
+    -- tens of MiB that one million reserved hash slots take.
+    local function heap_growth(f)
+        collectgarbage('collect')
+        collectgarbage('collect')
+        local before = collectgarbage('count')
+        local result = f()
+        local growth = collectgarbage('count') - before
+        return growth, result
+    end
+    local limit = 1024
+
+    local growth, c = heap_growth(function()
+        return cache({
+            ctx_capacity = 1000000,
+            session_capacity = 1000000,
+        })
+    end)
+    assert.less(growth, limit)
+
+    -- every SSL_CTX carries its own session store
+    local cli
+    growth, cli = heap_growth(function()
+        return assert(client({
+            cache = c,
+        }))
+    end)
+    assert.less(growth, limit)
+
+    -- clear() replaces the stores with empty ones
+    growth = heap_growth(function()
+        return c:clear()
+    end)
+    assert.less(growth, limit)
+    assert(cli)
+
+    -- the largest bound representable on every platform is accepted
+    c = cache({
+        ctx_capacity = 2147483647,
+        session_capacity = 2147483647,
+    })
+    assert.equal(c:size(), 0)
+end
+
 function testcase.new_rejects_invalid_options()
     for _, opts in ipairs({
         false,
