@@ -38,7 +38,10 @@ static int check_capacity(lua_State *L, const char *name, size_t *capacity)
         return luaL_error(L, "opts.%s must be integer, got %s", name,
                           luaL_typename(L, -1));
     }
-    value = lauxh_checkuinteger(L, -1);
+    if (!lauxh_isuint(L, -1)) {
+        return luaL_error(L, "opts.%s must be uint", name);
+    }
+    value = lua_tointeger(L, -1);
     if ((uintmax_t)value > (uintmax_t)SIZE_MAX) {
         return luaL_error(L, "opts.%s is too large", name);
     }
