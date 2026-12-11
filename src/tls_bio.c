@@ -520,7 +520,14 @@ void tls_bio_free(lua_State *L, tls_bio_t *bio)
 static int gc_lua(lua_State *L)
 {
     tls_bio_t *bio = luaL_checkudata(L, 1, NET_TLS_BIO_MT);
-    tls_bio_free(L, bio);
+
+    // While the reference is held, the bio belongs to a context whose SSL
+    // object uses its BIO methods and buffers, and the context frees it after
+    // freeing the SSL object.  Its finalizer still runs first when the Lua
+    // state closes, since finalizers then run for every object, newest first.
+    if (bio->ref == LUA_NOREF) {
+        tls_bio_free(L, bio);
+    }
     return 0;
 }
 
