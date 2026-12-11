@@ -140,6 +140,25 @@ function testcase.new_rejects_invalid_options()
             cache(opts)
         end)
     end
+
+    -- numbers that are not unsigned integers must be reported by option name,
+    -- not by the stack slot the option checker happens to use
+    for _, name in ipairs({
+        'ctx_capacity',
+        'session_capacity',
+    }) do
+        for _, v in ipairs({
+            -1,
+            1.5,
+            1e300,
+            0 / 0,
+        }) do
+            local err = assert.throws(cache, {
+                [name] = v,
+            })
+            assert.match(err, 'opts.' .. name .. ' must be uint', true)
+        end
+    end
 end
 
 function testcase.gc()
