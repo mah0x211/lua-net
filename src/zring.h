@@ -44,11 +44,15 @@ typedef struct {
 /**
  * @brief Initialise a ring buffer backed by @p mem of @p cap bytes.
  *
- * @p mem must remain valid for the lifetime of the ring buffer.
+ * @p mem must remain valid for the lifetime of the ring buffer. A @p cap of
+ * 0 with a NULL @p mem makes a ring that is always empty: it reports no
+ * space and no data and never returns a pointer. Use it to detach a ring
+ * from backing memory that is being released.
  *
  * @param[out] rb   Ring buffer to initialise.
- * @param[in]  mem  Backing memory region (must not be NULL, not owned).
- * @param[in]  cap  Capacity of @p mem in bytes (must be > 0).
+ * @param[in]  mem  Backing memory region (not owned); NULL only when @p cap
+ *                  is 0.
+ * @param[in]  cap  Capacity of @p mem in bytes; 0 makes an always-empty ring.
  */
 static inline void zring_init(zring_t *rb, void *mem, size_t cap)
 {
@@ -69,7 +73,8 @@ static inline void zring_init(zring_t *rb, void *mem, size_t cap)
  *                           regions)
  * - `contig = cap - tail`  (bytes writable before wrapping to the start)
  *
- * Layout when head <= tail (free space may be split in two):
+ * Layout when head <= tail and the buffer is not full (free space may be
+ * split in two):
  * @code
  *   [0]                                                [cap)
  *    +---------+===========+---------------------------+
@@ -95,6 +100,9 @@ static inline void zring_init(zring_t *rb, void *mem, size_t cap)
  *    min(avail, contig) = avail  (avail <= contig because head <= cap)
  * @endcode
  *
+ * When the buffer is full, head == tail and count == cap, so avail = 0 and
+ * the result is 0.
+ *
  * Use this to check available space without obtaining a pointer.
  * Returns the same value as the @p len set by zring_space().
  *
@@ -116,7 +124,8 @@ static inline size_t zring_space_size(zring_t *rb)
  *                          regions)
  * - `contig = cap - head` (bytes readable before wrapping to the start)
  *
- * Layout when head <= tail (data is one contiguous region):
+ * Layout when head <= tail and the buffer is not full (data is one
+ * contiguous region):
  * @code
  *   [0]                                                [cap)
  *    +---------+===========================+-----------+
@@ -141,6 +150,9 @@ static inline size_t zring_space_size(zring_t *rb)
  *    contig = cap - head                  [bytes until end-of-buffer]
  *    min(count, contig) = contig  (count >= contig because tail >= 0)
  * @endcode
+ *
+ * When the buffer is full, head == tail and count == cap, so the result is
+ * contig = cap - head; any remaining data starts at index 0.
  *
  * Use this to check available data without obtaining a pointer.
  * Returns the same value as the @p len set by zring_data().
