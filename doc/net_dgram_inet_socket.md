@@ -27,9 +27,22 @@ create an instance of `net.dgram.inet.Socket`.
 - `err:error`: error object.
 
 
-## ok, err, ai = sock:connect( host, port )
+## ok, err, timeout, ai = sock:connect( host, port )
 
 set a destination address.
+
+Some systems leave a UDP connection in progress, for example macOS when
+the socket carries a Flow Divert token. In that case this method waits
+until the connection completes before returning. A UDP socket is writable
+while it is still connecting, so the outcome is checked through the socket
+error and the peer address, sleeping between checks. If the connection to
+an address fails, the next resolved address is tried.
+
+The wait uses the send deadline (`sndtimeo` or the library default).
+It starts when this method is called and is shared by all resolved
+addresses. Name resolution counts against the deadline but cannot be
+interrupted; it is bounded only by the system resolver's own timeouts.
+An expired deadline returns `false, nil, true`.
 
 **Parameters**
 
@@ -40,7 +53,11 @@ set a destination address.
 
 - `ok:boolean`: `true` on success.
 - `err:error`: error object.
-- `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
+- `timeout:boolean`: `true` if the deadline expired before the connection completed.
+- `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md), returned on success.
+
+Success returns `true, nil, nil, ai`; failure returns `false, err` or
+`false, nil, true` on timeout.
 
 
 **e.g.**
@@ -48,7 +65,7 @@ set a destination address.
 ```lua
 local inet = require('net.dgram.inet')
 local sock, err = assert(inet.new())
-local ok, err, ai = sock:connect('127.0.0.1','8080')
+local ok, err, timeout, ai = sock:connect('127.0.0.1','8080')
 ```
 
 
