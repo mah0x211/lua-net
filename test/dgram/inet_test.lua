@@ -90,8 +90,9 @@ function testcase.connect()
 
     -- test that connect to peer
     local c = assert(inet.new())
-    local _, connect_err, ai = assert(c:connect(host, port))
+    local _, connect_err, timeout, ai = assert(c:connect(host, port))
     assert.is_nil(connect_err)
+    assert.is_nil(timeout)
     assert.equal(ai:addr(), host)
     assert.equal(ai:port(), port)
     ai = assert(c:getpeername())

@@ -27,6 +27,8 @@
 local assert = assert
 local type = type
 local ipairs = ipairs
+local ENOTCONN = require('errno').ENOTCONN
+local poll_sleep = require('gpoll').sleep
 local getaddrinfo = require('net.addrinfo').getaddrinfo
 local socket = require('net.socket')
 local socket_wrap = socket.wrap
@@ -47,6 +49,51 @@ local function getaddrinfo_dgram(host, port, passive)
     })
 end
 
+--- wait_connected waits until a connect() left in progress completes.
+--- A UDP socket is writable while it is still connecting, so writability
+--- does not signal completion. The outcome is read from SO_ERROR (failure)
+--- and getpeername() (success), sleeping between checks with a doubling
+--- interval that never runs past the deadline.
+--- @param sock net.socket
+--- @param deadline time.clock.deadline
+--- @return boolean ok
+--- @return any soerr the connection to this address failed
+--- @return any err
+--- @return boolean? timeout
+local function wait_connected(sock, deadline)
+    local interval = 0.001
+    while true do
+        local soerr, err = sock:error()
+        if err then
+            return false, nil, err
+        elseif soerr then
+            return false, soerr
+        end
+
+        local ai
+        ai, err = sock:getpeername()
+        if ai then
+            return true
+        elseif err.type ~= ENOTCONN then
+            return false, nil, err
+        end
+
+        local done, sec = deadline:is_done()
+        if done then
+            return false, nil, nil, true
+        elseif interval < sec then
+            sec = interval
+        end
+
+        local _
+        _, err = poll_sleep(sec)
+        if err then
+            return false, nil, err
+        end
+        interval = interval * 2
+    end
+end
+
 --- @class net.dgram.inet.Socket : net.dgram.Socket
 local Socket = {}
 
@@ -55,18 +102,33 @@ local Socket = {}
 --- @param port string|integer
 --- @return boolean ok
 --- @return any err
+--- @return boolean? timeout
 --- @return addrinfo? ai
 function Socket:connect(host, port)
+    -- one deadline for the whole call, shared by every resolved address.
+    -- Name resolution counts against it but cannot be interrupted.
+    local deadline = self:get_send_deadline()
     local addrs, err = getaddrinfo_dgram(host, port)
     if err then
         return false, err
     end
 
-    local ok
+    local sock = self.sock
     for _, ai in ipairs(addrs) do
-        ok, err = self.sock:connect(ai)
+        local ok, again
+        ok, err, again = sock:connect(ai)
         if ok then
-            return true, nil, ai
+            return true, nil, nil, ai
+        elseif again then
+            local soerr, timeout
+            ok, soerr, err, timeout = wait_connected(sock, deadline)
+            if ok then
+                return true, nil, nil, ai
+            elseif err or timeout then
+                return false, err, timeout
+            end
+            -- the connection to this address failed; try the next one
+            err = soerr
         end
     end
 
