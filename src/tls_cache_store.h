@@ -26,7 +26,6 @@
 #include "lauxhlib.h"
 #include "pcall.h"
 #include <lauxlib.h>
-#include <limits.h>
 #include <lua.h>
 #include <stddef.h>
 
@@ -58,7 +57,7 @@ static inline void tls_cache_store_init(lua_State *L, tls_cache_store_t *store,
         return;
     }
 
-    lua_createtable(L, 0, (int)(capacity > INT_MAX ? INT_MAX : capacity));
+    lua_newtable(L);
     store->ref_cache = lauxh_ref(L);
 
     lua_newtable(L);
@@ -86,8 +85,7 @@ static inline int tls_cache_store_clear_lua(lua_State *L)
     tls_cache_store_t *store = lua_touserdata(L, 1);
 
     // Complete both tables before replacing either existing reference.
-    lua_createtable(
-        L, 0, (int)(store->capacity > INT_MAX ? INT_MAX : store->capacity));
+    lua_newtable(L);
     lua_newtable(L);
     lua_createtable(L, 0, 1);
     lua_pushliteral(L, "v");
