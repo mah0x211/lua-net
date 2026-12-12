@@ -13,7 +13,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.inet.Client](net
 - `host:string`: hostname.
 - `port:string|integer`: either a decimal port number or a service name listed in services(5).
 - `opts:table`
-    - `deadline:number`: specify a timeout seconds.
+    - `deadline:number?`: timeout in seconds for establishing the connection. The deadline starts before name resolution and is shared by every resolved address; it is not a per-address timeout. Name resolution counts against it but cannot be interrupted, so a slow resolver is bounded only by the system resolver's timeouts. The TLS handshake is not included; it runs on the first I/O or `sock:handshake()`. (default is `30`)
     - `servername:string?`: server name used for the SNI extension and the certificate identity verification; a numeric IP literal disables SNI and switches the verification to IP identity matching. (default is the `host` argument)
     - `tlscfg:table?`: table that contains the following fields;
         - `protocol:string?`: protocol version that is one of the following strings (default is `default`);
