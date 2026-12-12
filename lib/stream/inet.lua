@@ -56,6 +56,12 @@ local DEFAULT_CONNECT_TIMEOUT = 30 -- seconds
 --- @return boolean? timeout
 --- @return addrinfo? ai
 local function inet_stream_connect(host, port, sec)
+    -- the deadline is one budget for the whole call, shared by every
+    -- resolved address rather than a per-address timeout. Name resolution
+    -- counts against it but cannot be interrupted. It starts before any
+    -- Socket wrapper exists, so this constructor uses the deadline factory
+    -- directly.
+    local deadline = new_deadline(sec or DEFAULT_CONNECT_TIMEOUT)
     local addrs, err = getaddrinfo(host, port, {
         socktype = 'stream',
         protocol = 'tcp',
@@ -63,12 +69,6 @@ local function inet_stream_connect(host, port, sec)
     if err then
         return nil, err
     end
-
-    -- the deadline is one budget shared by every resolved address, not a
-    -- per-address timeout. It starts before any Socket wrapper exists, so
-    -- this constructor uses the deadline factory directly.
-    local timeout_sec = sec or DEFAULT_CONNECT_TIMEOUT
-    local deadline = new_deadline(timeout_sec)
 
     for _, ai in ipairs(addrs) do
         local done = deadline:is_done()
