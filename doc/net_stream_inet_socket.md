@@ -25,3 +25,20 @@ support return an error when they are called.
 - `sock:net.stream.inet.Socket`: instance of `net.stream.inet.Socket`.
 - `err:error`: error object.
 
+```lua
+local inet = require('net.stream.inet')
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+local client = assert(inet.client.new('127.0.0.1',
+                                      server:getsockname():port()))
+-- acceptfd returns a bare descriptor that the caller owns
+local fd = assert(server:acceptfd())
+-- the socket created by wrap owns fd from now on
+local sock = assert(inet.wrap(fd))
+assert(client:write('hello') == 5)
+assert(sock:read() == 'hello')
+sock:close()
+client:close()
+server:close()
+```
+

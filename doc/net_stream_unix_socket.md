@@ -25,6 +25,23 @@ support return an error when they are called.
 - `sock:net.stream.unix.Socket`: instance of `net.stream.unix.Socket`.
 - `err:error`: error object.
 
+```lua
+local unix = require('net.stream.unix')
+local server = assert(unix.server.new('example.sock'))
+assert(server:listen())
+local client = assert(unix.client.new('example.sock'))
+-- acceptfd returns a bare descriptor that the caller owns
+local fd = assert(server:acceptfd())
+-- the socket created by wrap owns fd from now on
+local sock = assert(unix.wrap(fd))
+assert(client:write('hello') == 5)
+assert(sock:read() == 'hello')
+sock:close()
+client:close()
+server:close()
+os.remove('example.sock')
+```
+
 
 ## socks, err = unix.pair()
 

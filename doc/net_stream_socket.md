@@ -72,6 +72,10 @@ determine whether the `TCP_CORK` flag enabled, or change the state to an argumen
 - `enabled:boolean`: state of the `TCP_CORK` flag.
 - `err:error`: error object.
 
+The option is `TCP_CORK` where the platform defines it, such as Linux, and
+`TCP_NOPUSH` otherwise, such as macOS. Where neither is defined, this
+method returns `nil, err` with an `EOPNOTSUPP` error object.
+
 
 ## sec, err = sock:tcpkeepalive( [sec] )
 
@@ -85,6 +89,11 @@ get the `TCP_KEEPALIVE` value, or set that value if argument passed.
 
 - `sec:integer`: value of the `TCP_KEEPALIVE`.
 - `err:error`: error object.
+
+The option is `TCP_KEEPALIVE` where the platform defines it, such as macOS,
+and `TCP_KEEPIDLE` otherwise, such as Linux: both set the idle time before
+the first keepalive probe. Where neither is defined, this method returns
+`nil, err` with an `EOPNOTSUPP` error object.
 
 
 ## sec, err = sock:tcpkeepintvl( [sec] )
@@ -114,6 +123,35 @@ get the `TCP_KEEPCNT` value, or change that value to an argument value.
 - `cnt:integer`: value of the `TCP_KEEPCNT`.
 - `err:error`: error object.
 
+```lua
+local inet = require('net.stream.inet')
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+-- only a listening socket accepts connections
+assert(server:acceptconn() == true)
+local port = server:getsockname():port()
+local client = assert(inet.client.new('127.0.0.1', port))
+assert(client:acceptconn() == false)
+
+-- the setters return the state before the change
+local before, err = client:tcpnodelay(true)
+assert(before ~= nil and err == nil, err)
+assert(client:tcpnodelay() == true)
+
+-- probe the connection after 60 idle seconds, then every 10 seconds, and
+-- drop it after 5 unanswered probes
+assert(client:keepalive(true) ~= nil)
+assert(client:tcpkeepalive(60))
+assert(client:tcpkeepintvl(10))
+assert(client:tcpkeepcnt(5))
+assert(client:keepalive() == true)
+assert(client:tcpkeepalive() == 60)
+assert(client:tcpkeepintvl() == 10)
+assert(client:tcpkeepcnt() == 5)
+client:close()
+server:close()
+```
+
 
 ## len, err, timeout = sock:sendfile( fd, bytes [, offset] )
 
@@ -142,6 +180,29 @@ without copying them. if the transferred range of the file is modified after
 this method returns but before the peer has received it, the peer may receive
 the modified bytes. do not change that range of the file until the peer has
 consumed the data.
+
+```lua
+local inet = require('net.stream.inet')
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+local client = assert(inet.client.new('127.0.0.1',
+                                      server:getsockname():port()))
+local peer = assert(server:accept())
+
+local file = assert(io.open('data.txt', 'w+'))
+assert(file:write('hello sendfile'))
+assert(file:flush())
+-- send 5 bytes from offset 6; the call waits until they are all sent
+local len, err, timeout = client:sendfile(file, 5, 6)
+assert(len == 5 and err == nil and not timeout, err)
+file:close()
+os.remove('data.txt')
+assert(peer:read() == 'sendf')
+
+peer:close()
+client:close()
+server:close()
+```
 
 
 ## len, err, timeout = sock:sendfilesync( fd, bytes [, offset] )

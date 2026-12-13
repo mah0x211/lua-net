@@ -101,6 +101,7 @@ local Client = require('metamodule').new.Client({}, 'net.stream.unix.Socket')
 local Server = {}
 
 --- new_connection
+--- @protected
 --- @param sock socket
 --- @return net.stream.unix.Socket sock
 --- @return any err
