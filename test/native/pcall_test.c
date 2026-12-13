@@ -26,7 +26,6 @@
 #include <assert.h>
 #include <lauxlib.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -34,6 +33,13 @@ typedef struct {
     size_t allocations;
     size_t fail_after;
 } allocator_t;
+
+// The allocator of a state created by luaL_newstate. The test allocator
+// delegates to it because the runtime may need memory that the C library's
+// realloc does not provide: LuaJIT in GC64 mode rejects a state whose memory
+// lies above 47 bits, as the glibc heap does on aarch64.
+static lua_Alloc base_alloc;
+static void *base_ud;
 
 static void *allocate(void *ud, void *ptr, size_t oldsize, size_t size)
 {
@@ -45,8 +51,7 @@ static void *allocate(void *ud, void *ptr, size_t oldsize, size_t size)
         if (ptr) {
             a->blocks--;
         }
-        free(ptr);
-        return NULL;
+        return base_alloc(base_ud, ptr, oldsize, 0);
     }
     if (!ptr || size > oldsize) {
         a->allocations++;
@@ -55,7 +60,7 @@ static void *allocate(void *ud, void *ptr, size_t oldsize, size_t size)
             return NULL;
         }
     }
-    result = realloc(ptr, size);
+    result = base_alloc(base_ud, ptr, oldsize, size);
     if (result && is_new) {
         a->blocks++;
     }
@@ -368,6 +373,10 @@ static void setup_allocation_test(int nresults)
 
 int main(void)
 {
+    lua_State *base = luaL_newstate();
+    assert(base);
+    base_alloc = lua_getallocf(base, &base_ud);
+
     size_t allocations = allocation_test(0);
     assert(allocations > 0);
     for (size_t n = 1; n <= allocations; n++) {
@@ -396,5 +405,6 @@ int main(void)
     printf("%s: protected error stringification passed (%zu allocation failure "
            "points)\n",
            LUA_VERSION, allocations);
+    lua_close(base);
     return 0;
 }
