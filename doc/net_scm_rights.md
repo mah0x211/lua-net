@@ -1,9 +1,5 @@
 # net.scm_rights
 
-**Internal API:** This native API is intended for internal use by the
-`net` module. Direct use outside `net` is not supported, and its
-behavior is not guaranteed.
-
 defined in [src/scm_rights.c](../src/scm_rights.c).
 
 A userdata queue owning file descriptors received by `net.socket:recvfd()`,
@@ -19,27 +15,47 @@ closes only unclaimed descriptors.
 ```lua
 local unix = require('net.stream.unix')
 local socks = assert(unix.pair())
-local spare = assert(unix.pair())
-
--- the sender keeps its own descriptor; the receiver gets a new one
-local _, err = socks[1]:sendfd(spare[1]:fd())
+local a = assert(unix.pair())
+local b = assert(unix.pair())
+-- send two descriptors in one message
+local _, err = socks[1]:sendmsg('x', nil, {
+    {
+        level = 'socket',
+        type = 'rights',
+        data = {
+            a[1]:fd(),
+            b[1]:fd(),
+        },
+    },
+})
 assert(not err, err)
+local msg = assert(socks[2]:recvmsg(1, 64))
+local fdq = msg.cmsgs[1].data
+assert(fdq:len() == 2)
 
-local fdq, timeout
-fdq, err, timeout = socks[2]:recvfd()
-assert(fdq, err or (timeout and 'timed out' or 'closed'))
-local fd = fdq:get() -- caller now owns fd
--- use fd, then close it; wrapping it in a socket is one way to do both
+-- peek borrows the next descriptor; get takes it from the queue
+local fd = fdq:peek()
+assert(fdq:get() == fd and fdq:len() == 1)
+-- the caller owns fd; wrapping it in a socket is one way to use and close it
 local sock = assert(unix.wrap(fd))
-assert(sock:send('ping'))
-assert(spare[2]:recv() == 'ping')
-sock:close()
-fdq:close() -- close any remaining descriptors
+-- close() closes the descriptor still in the queue
+assert(fdq:close() == nil)
+assert(fdq:len() == 0 and fdq:get() == nil)
 
-socks[1]:close()
-socks[2]:close()
-spare[1]:close()
-spare[2]:close()
+-- descriptors come out in the order they were sent
+assert(sock:send('ping') == 4)
+assert(a[2]:recv() == 'ping')
+sock:close()
+for _, s in ipairs({
+    socks[1],
+    socks[2],
+    a[1],
+    a[2],
+    b[1],
+    b[2],
+}) do
+    s:close()
+end
 ```
 
 

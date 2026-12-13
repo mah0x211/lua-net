@@ -61,6 +61,32 @@ The control buffer accommodates up to 253 descriptors on Linux and 254 on
 other platforms. Buffer overflow and control-message truncation follow the OS
 behavior; reception of every sent descriptor is not guaranteed.
 
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local spare = assert(unix.pair())
+
+-- the sender keeps its own descriptor; the receiver gets a new one
+local _, err = socks[1]:sendfd(spare[1]:fd())
+assert(not err, err)
+
+local fdq, timeout
+fdq, err, timeout = socks[2]:recvfd()
+assert(fdq, err or (timeout and 'timed out' or 'closed'))
+local fd = fdq:get() -- the caller now owns fd
+fdq:close() -- close any descriptors left in the queue
+-- wrapping fd in a socket is one way to use it and close it later
+local sock = assert(unix.wrap(fd))
+assert(sock:send('ping') == 4)
+assert(spare[2]:recv() == 'ping')
+sock:close()
+
+socks[1]:close()
+socks[2]:close()
+spare[1]:close()
+spare[2]:close()
+```
+
 ## fdq, err, timeout = sock:recvfdsync( [flag, ...] )
 
 synchronous version of recvfd method that uses advisory lock.

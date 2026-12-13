@@ -1,9 +1,5 @@
 # net.addrinfo
 
-**Internal API:** This native API is intended for internal use by the
-`net` module. Direct use outside `net` is not supported, and its
-behavior is not guaranteed.
-
 defined in the native [net.addrinfo](../src/addrinfo.c) module.  Each
 constructor returns a `net.addrinfo` userdata that wraps `struct
 addrinfo` (family + socktype + protocol + sockaddr) and can be passed
@@ -88,6 +84,24 @@ On Linux, a leading NUL identifies an abstract UNIX domain socket name,
 not a filesystem path. Abstract names are length-delimited and may contain
 additional NUL bytes. This exception applies only on Linux.
 
+```lua
+local addrinfo = require('net.addrinfo')
+-- no lookup is performed: the address must be numeric
+local ai = assert(addrinfo.inet('127.0.0.1', 8080, {
+    socktype = 'stream',
+}))
+assert(ai:family() == 'inet' and ai:socktype() == 'stream')
+assert(ai:addr() == '127.0.0.1' and ai:port() == 8080)
+
+local ai6 = assert(addrinfo.inet6('::1', 8080))
+assert(ai6:family() == 'inet6' and ai6:addr() == '::1')
+
+local uai = assert(addrinfo.unix('service.sock', {
+    socktype = 'stream',
+}))
+assert(uai:family() == 'unix' and uai:addr() == 'service.sock')
+```
+
 
 ## ais, err = addrinfo.getaddrinfo( host, port [, opts] )
 
@@ -109,6 +123,19 @@ numeric address or a hostname that DNS resolves.
 - `ais:addrinfo[]`: array of `net.addrinfo` userdata.
 - `err:error`: error object.
 
+```lua
+local addrinfo = require('net.addrinfo')
+local ais = assert(addrinfo.getaddrinfo('localhost', 80, {
+    socktype = 'stream',
+}))
+-- localhost may resolve to IPv4, IPv6, or both
+assert(#ais > 0)
+for _, ai in ipairs(ais) do
+    assert(ai:family() == 'inet' or ai:family() == 'inet6')
+    assert(ai:port() == 80 and ai:protocol() == 'tcp')
+end
+```
+
 
 ## ai userdata instance methods
 
@@ -129,3 +156,12 @@ Each `net.addrinfo` userdata exposes read-only accessors:
 
 `getnameinfo` on an `AF_UNIX` address is platform-dependent. The library
 returns the platform's result or error without normalizing it.
+
+```lua
+local addrinfo = require('net.addrinfo')
+local ai = assert(addrinfo.inet('127.0.0.1', 80))
+-- numeric flags skip the lookup of host and service names
+local names = assert(ai:getnameinfo('numerichost', 'numericserv'))
+assert(names.host == '127.0.0.1' and names.service == '80')
+assert(tostring(ai):find('^net.addrinfo: '))
+```

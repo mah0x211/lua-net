@@ -2,6 +2,9 @@
 
 defined in [net](../net.lua) module. `net.Socket` is the root class of other class hierarchies.
 
+The methods in [Internal methods](#internal-methods) are not part of the
+public API; see [API stability](README.md#api-stability).
+
 **NOTE:** the setter form of the socket-option methods below — those
 accepting an optional value argument — returns the value that was in
 effect before the change.
@@ -16,6 +19,12 @@ are supported on Lua 5.2 or later and LuaJIT. On standard Lua 5.1, they
 return `nil, err` with `EOPNOTSUPP` without acquiring a lock or executing
 the operation, including when the socket is closed. Standard Lua 5.1
 cannot yield through the protected call used to release the lock on errors.
+
+The synchronized APIs also need a [gpoll](https://github.com/mah0x211/lua-gpoll)
+poller that provides `read_lock` and `write_lock`, such as one installed by an
+event loop with `gpoll.set_poller`. The default poller of gpoll has no locks:
+with it, these APIs return `nil, err` with `ENOTSUP` without executing the
+operation.
 
 
 ## fd = sock:fd()
@@ -53,6 +62,28 @@ get address of connected peer.
 
 **Returns**: same as [getsockname](#ai-err--sockgetsockname).
 
+```lua
+local inet = require('net.stream.inet')
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+local port = server:getsockname():port()
+local client = assert(inet.client.new('127.0.0.1', port))
+local peer = assert(server:accept())
+
+assert(client:fd() >= 0)
+assert(client:family() == 'inet')
+-- the client's peer is the server's address
+local ai = assert(client:getpeername())
+assert(ai:addr() == '127.0.0.1' and ai:port() == port)
+-- the accepted socket's peer is the client's address
+assert(peer:getpeername():port() == client:getsockname():port())
+
+peer:close()
+client:close()
+server:close()
+assert(client:fd() == -1)
+```
+
 
 ## ok, err = sock:closer()
 
@@ -87,6 +118,20 @@ close a socket file descriptor.
 
 - `ok:boolean`: `true` on success.
 - `err:error`: error object.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+-- after closew, the peer reads end of stream: all return values are nil
+assert(socks[1]:closew())
+local data, err, timeout = socks[2]:read()
+assert(data == nil and err == nil and timeout == nil)
+-- the other direction is still open
+assert(socks[2]:write('still open') == 10)
+assert(socks[1]:read() == 'still open')
+assert(socks[1]:close())
+assert(socks[2]:close())
+```
 
 
 ## enabled, err = sock:atmark()
@@ -151,6 +196,26 @@ get pending socket error status with and clears it.
 
 - `soerr:error`: socket error object.
 - `err:error`: error object.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local sock = socks[1]
+-- sockets are created non-blocking and close-on-exec
+assert(sock:isnonblock() == true)
+assert(sock:cloexec() == true)
+-- the setter returns the state before the change
+assert(sock:cloexec(false) == true)
+assert(sock:cloexec() == false)
+assert(sock:socktype() == 'stream')
+assert(sock:protocol() == 'auto')
+assert(sock:atmark() == false)
+-- no pending error: both return values are nil
+local soerr, err = sock:error()
+assert(soerr == nil and err == nil)
+socks[1]:close()
+socks[2]:close()
+```
 
 
 ## enabled, err = sock:reuseport( [enable] )
@@ -222,6 +287,16 @@ determine whether the `SO_TIMESTAMP` flag enabled, or change the state to an arg
 - `enabled:boolean`: state of the `SO_TIMESTAMP` flag.
 - `err:error`: error object.
 
+```lua
+local inet = require('net.stream.inet')
+local server = assert(inet.server.new('127.0.0.1', 0))
+-- the setter returns the state before the change
+local before, err = server:reuseaddr(true)
+assert(before == false and err == nil, err)
+assert(server:reuseaddr() == true)
+server:close()
+```
+
 
 ## bytes, err = sock:rcvbuf( [bytes] )
 
@@ -278,6 +353,26 @@ get the `SO_SNDLOWAT` value, or change that value to an argument value.
 - `bytes:integer`: value of the `SO_SNDLOWAT`.
 - `err:error`: error object.
 
+On Linux, `SO_SNDLOWAT` cannot be changed: the setter returns `nil, err`
+with an `ENOPROTOOPT` error object.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local sock = socks[1]
+-- the OS may adjust the requested size; Linux, for example, doubles it
+local _, err = sock:sndbuf(65536)
+assert(err == nil, err)
+assert(sock:sndbuf() >= 65536)
+-- the setter returns the value before the change
+local before
+before, err = sock:rcvlowat(2)
+assert(before and err == nil, err)
+assert(sock:rcvlowat() == 2)
+socks[1]:close()
+socks[2]:close()
+```
+
 
 ## sec, err = sock:rcvtimeo( [sec] )
 
@@ -300,6 +395,18 @@ This method does not read or change the kernel's `SO_RCVTIMEO` option.
 Timeout values belong to each Lua Socket and remain accessible after it
 is closed. A newly wrapped socket starts with `0`, independently of any
 kernel timeout on the file descriptor.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+-- the setter returns the value before the change; 0 is the library default
+assert(socks[1]:rcvtimeo(0.1) == 0)
+-- nothing arrives, so the read gives up after 0.1 seconds
+local data, err, timeout = socks[1]:read()
+assert(data == nil and err == nil and timeout == true)
+socks[1]:close()
+socks[2]:close()
+```
 
 
 ## sec, err = sock:sndtimeo( [sec] )
@@ -325,58 +432,6 @@ is closed. A newly wrapped socket starts with `0`, independently of any
 kernel timeout on the file descriptor.
 
 
-## deadline, sec = sock:new_recv_deadline( [sec] )
-
-create a new receive deadline from the specified timeout in seconds. If
-`sec` is omitted or `nil`, use the configured receive timeout. An unset or
-zero configured timeout uses the library default of 330 seconds.
-
-This method does not change the socket's configured timeout. An explicit
-`sec` of `0` creates an already-elapsed deadline.
-
-**Parameters**
-
-- `sec:number`: optional timeout in seconds.
-
-**Returns**
-
-- `deadline:time.clock.deadline`: a new deadline object.
-- `sec:number`: the timeout used to create the deadline.
-
-
-## deadline, sec = sock:get_recv_deadline()
-
-create a new deadline using the configured receive timeout. Equivalent to
-`sock:new_recv_deadline()` with no arguments; the same default timeout and
-return values apply.
-
-
-## deadline, sec = sock:new_send_deadline( [sec] )
-
-create a new send deadline from the specified timeout in seconds. If
-`sec` is omitted or `nil`, use the configured send timeout. An unset or
-zero configured timeout uses the library default of 960 seconds.
-
-This method does not change the socket's configured timeout. An explicit
-`sec` of `0` creates an already-elapsed deadline.
-
-**Parameters**
-
-- `sec:number`: optional timeout in seconds.
-
-**Returns**
-
-- `deadline:time.clock.deadline`: a new deadline object.
-- `sec:number`: the timeout used to create the deadline.
-
-
-## deadline, sec = sock:get_send_deadline()
-
-create a new deadline using the configured send timeout. Equivalent to
-`sock:new_send_deadline()` with no arguments; the same default timeout and
-return values apply.
-
-
 ## sec, err = sock:linger( [sec] )
 
 get the `SO_LINGER` value, or change that value to an argument value.
@@ -389,6 +444,16 @@ get the `SO_LINGER` value, or change that value to an argument value.
 
 - `sec:integer`: value of the `SO_LINGER`, or `-1` when linger is disabled.
 - `err:error`: error object.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+-- linger is disabled by default
+assert(socks[1]:linger(0) == -1)
+assert(socks[1]:linger() == 0)
+socks[1]:close()
+socks[2]:close()
+```
 
 
 ## v, err, timeout, extra = sock:syncread(fn, ... )
@@ -466,6 +531,22 @@ arguments; unknown or unsupported flag names raise an argument error.
 ## str, err, timeout = sock:recvsync( [bufsize [, flag, ...]] )
 
 synchronous version of recv method that uses advisory lock.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+assert(socks[1]:write('hello') == 5)
+-- peek leaves the data in the receive buffer
+assert(socks[2]:recv(5, 'peek') == 'hello')
+assert(socks[2]:read() == 'hello')
+assert(socks[1]:send('world') == 5)
+assert(socks[2]:recv() == 'world')
+-- after the peer closes, all return values are nil
+socks[1]:close()
+local data, err, timeout = socks[2]:read()
+assert(data == nil and err == nil and timeout == nil)
+socks[2]:close()
+```
 
 
 ## msg, err, timeout = sock:recvmsg( [bufsize [, cmsgbuf [, flag, ...]]] )
@@ -553,6 +634,60 @@ message with stack traceback is returned as `err` instead of being thrown.
 ("no timeout") is normalized to the library default (`960` sec) like the
 asynchronous write path.
 
+```lua
+local gpoll = require('gpoll')
+local unix = require('net.stream.unix')
+-- the default poller of gpoll has no locks. an event loop normally installs
+-- a poller with locks; this minimal one suits a single coroutine
+local function new_lock()
+    local held = {}
+    return function(fd)
+        if held[fd] then
+            return false, nil, true -- report a timeout instead of waiting
+        end
+        held[fd] = true
+        return true
+    end, function(fd)
+        held[fd] = nil
+        return true
+    end
+end
+local read_lock, read_unlock = new_lock()
+local write_lock, write_unlock = new_lock()
+gpoll.set_poller({
+    read_lock = read_lock,
+    read_unlock = read_unlock,
+    write_lock = write_lock,
+    write_unlock = write_unlock,
+})
+
+local socks = assert(unix.pair())
+-- write a length header and its body while holding the write lock, so that
+-- writes from other coroutines cannot come between them
+local len, err = socks[1]:syncwrite(function(sock, body)
+    local n, werr, timeout = sock:write(('%04d'):format(#body))
+    if werr or timeout then
+        return n, werr, timeout
+    end
+    return sock:write(body)
+end, 'hello')
+assert(len == 5 and err == nil, err)
+
+-- read them back under the read lock in the same way
+local body
+body, err = socks[2]:syncread(function(sock)
+    local header, rerr, timeout = sock:read(4)
+    if not header then
+        return nil, rerr, timeout
+    end
+    return sock:read(tonumber(header))
+end)
+assert(body == 'hello' and err == nil, err)
+socks[1]:close()
+socks[2]:close()
+gpoll.set_poller() -- restore the default poller
+```
+
 
 ## len, err, timeout = sock:write( str )
 
@@ -636,3 +771,65 @@ at least one payload byte: with `msg` omitted or empty, the call can return
 ## len, err, timeout = sock:sendmsgsync( [msg [, addr [, cmsg [, flag, ...]]]] )
 
 synchronous version of sendmsg method that uses advisory lock.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local spare = assert(unix.pair())
+-- pass a descriptor together with one byte of payload
+local len, err = socks[1]:sendmsg('x', nil, {
+    {
+        level = 'socket',
+        type = 'rights',
+        data = spare[1]:fd(),
+    },
+})
+assert(len == 1 and err == nil, err)
+
+local msg
+msg, err = socks[2]:recvmsg(16, 64)
+assert(msg, err)
+assert(msg.data == 'x')
+local cmsg = msg.cmsgs[1]
+assert(cmsg.level == 'socket' and cmsg.type == 'rights')
+-- the queue owns the received descriptor until it is taken with get()
+local fdq = cmsg.data
+assert(fdq:len() == 1)
+fdq:close()
+
+socks[1]:close()
+socks[2]:close()
+spare[1]:close()
+spare[2]:close()
+```
+
+
+## Internal methods
+
+The following methods and fields are used by the classes of this library and
+are not part of the public API; see [API stability](README.md#api-stability).
+
+### Protected methods and fields
+
+| Name | Contract |
+| --- | --- |
+| `ok, err, timeout = sock:wait_readable( [sec] )` | Waits until the socket is readable through `gpoll.wait_readable`, for at most `sec` seconds. A closed socket returns `nil, err` with `EBADF` without calling the poller. |
+| `ok, err, timeout = sock:wait_writable( [sec] )` | Waits until the socket is writable through `gpoll.wait_writable`, with the same closed-socket check. |
+| `sock:unwait()` | Cancels the waits on the socket's descriptor through `gpoll.unwait`. Does nothing once the socket is closed. |
+| `sec = sock:get_rcvtimeo()` | Returns the receive timeout used for deadlines and read-lock waits: the value set with `rcvtimeo`, or the default of 330 seconds when it is unset or zero. |
+| `sec = sock:get_sndtimeo()` | Returns the send timeout used for deadlines and write-lock waits: the value set with `sndtimeo`, or the default of 960 seconds when it is unset or zero. |
+| `deadline, sec = sock:new_recv_deadline( [sec] )` | Creates a `time.clock.deadline` that expires after `sec` seconds, or after `get_rcvtimeo()` seconds when `sec` is omitted or `nil`, and returns it with the number of seconds used. An explicit `sec` of `0` creates an already-elapsed deadline. The configured timeout is not changed. |
+| `deadline, sec = sock:get_recv_deadline()` | Same as `sock:new_recv_deadline()` with no argument. |
+| `deadline, sec = sock:new_send_deadline( [sec] )` | Send counterpart of `new_recv_deadline`, using `get_sndtimeo()` when `sec` is omitted or `nil`. |
+| `deadline, sec = sock:get_send_deadline()` | Same as `sock:new_send_deadline()` with no argument. |
+| `sock.sock` | The [net.socket](socket.md) native handle. |
+| `sock.tls`, `sock.tls_bio`, `sock.bufcap` | The TLS state of a TLS socket: its TLS connection context (a TLS server object on a server socket), the memory BIO of that context, and the BIO buffer capacity. |
+
+### Private methods and fields
+
+| Name | Contract |
+| --- | --- |
+| `sock:init( sock [, tls [, bufcap]] )` | Initializes a new instance; called by the class constructors. |
+| `sock:unwait_readable()` | Cancels the read wait on the descriptor; called by `closer`. |
+| `sock:unwait_writable()` | Cancels the write wait on the descriptor; called by `closew`. |
+| `sock.rcvdeadl`, `sock.snddeadl` | The timeouts stored by `rcvtimeo` and `sndtimeo`. |

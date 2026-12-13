@@ -1,8 +1,10 @@
 # Constants and helpers of net.tls.context
 
-**Internal API:** This native API is intended for internal use by the
-`net` module. Direct use outside `net` is not supported, and its
-behavior is not guaranteed.
+**Internal module:** this native module implements the public classes of
+`net` and is not intended for direct use. It is not covered by backward
+compatibility: its interface may change or be removed in any release. The
+examples are a reference for developing this library. See
+[API stability](README.md#api-stability).
 
 [net.tls.context](../src/tls_context.c) module exports the following constants
 and helper.

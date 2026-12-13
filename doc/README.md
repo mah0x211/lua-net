@@ -1,16 +1,35 @@
 # lua-net module API Reference
 
 
-## TLS constants and helpers
+## API stability
 
-- [net.tls.context constants and helpers](net_tls.md)
-- [net.tls.cache](net_tls_cache.md)
+The APIs described in these documents fall into the following groups.
+Applications should use public APIs only: the other groups are not covered
+by backward compatibility.
+
+- **Public**: the modules and classes listed under [Libraries](#libraries)
+  and [Classes](#classes), with the functions, methods, and options
+  described in their documents, except those in an *Internal methods*
+  section.
+- **Protected**: methods and instance fields listed as protected in the
+  *Internal methods* section of a class document. The classes of this
+  library use them and may redefine the methods. Applications should not
+  call, redefine, read, or assign them; they may change or be removed in any
+  release.
+- **Private**: methods and instance fields listed as private in the
+  *Internal methods* section of a class document. Only the class that
+  defines them uses them. Applications should not call, read, or assign
+  them; they may change or be removed in any release.
+- **Internal modules**: the native modules listed under
+  [Internal modules](#internal-modules). They implement the public classes
+  and are not intended for direct use; they may change or be removed in any
+  release. Their examples are a reference for developing this library.
 
 ## Libraries
 
 - [net.addrinfo](addrinfo.md)
 - [net.device](device.md)
-- [net.socket](socket.md)
+- [net.tls.cache](net_tls_cache.md)
 
 ## Classes
 
@@ -38,3 +57,8 @@
         - [net.tls.stream.Server](net_tls_stream_server.md)
             - [net.tls.stream.inet.Server](net_tls_stream_inet_server.md)
             - [net.tls.stream.unix.Server](net_tls_stream_unix_server.md)
+
+## Internal modules
+
+- [net.socket](socket.md)
+- [net.tls.context constants and helpers](net_tls.md)

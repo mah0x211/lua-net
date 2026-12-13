@@ -59,10 +59,12 @@ local DEFAULT_SEND_TIMEOUT = 960
 local DEFAULT_RECV_TIMEOUT = 330
 
 --- @class net.Socket
---- @field sock socket
---- @field tls? userdata
---- @field tls_bio? userdata|false
---- @field bufcap? integer
+--- @field protected sock socket
+--- @field protected tls? userdata
+--- @field protected tls_bio? userdata|false
+--- @field protected bufcap? integer
+--- @field private rcvdeadl? number
+--- @field private snddeadl? number
 local Socket = {}
 
 --[[
@@ -72,6 +74,7 @@ end
 --]]
 
 --- init
+--- @private
 --- @param sock net.socket
 --- @param tls userdata?
 --- @param bufcap integer?
