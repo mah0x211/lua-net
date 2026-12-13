@@ -6,6 +6,7 @@ local context_helpers = require('test.tls.context.helpers')
 local assert = require('assert')
 local errno = require('errno')
 local fileno = require('io.fileno')
+local wait = require('io.wait')
 local tls_context = require('net.tls.context')
 local tls_inet = require('net.tls.stream.inet')
 local new_ep = context_helpers.new_ep
@@ -22,9 +23,11 @@ function testcase.before_each()
     FILES, PATHS = {}, {}
     local csock, ssock = make_loopback_pair()
     local client = assert(support.new_tls_client())
+    -- a server without session tickets sends nothing after the handshake, so
+    -- the client's socket becomes readable only when the peer acts on it
     local server = assert(support.new_tls_server(
                               support.get_server_config().cert,
-                              support.get_server_config().key))
+                              support.get_server_config().key, nil, nil, nil, 0))
     local cctx = assert(tls_context.connect(client, csock:fd(), UNVERIFIED))
     local sctx = assert(tls_context.accept(server, ssock:fd()))
     assert(handshake_pair(new_ep(cctx, 'client', csock:fd()),
@@ -313,6 +316,10 @@ function testcase.sendfile_reports_error_when_pending_record_cannot_be_sent()
     -- the peer resets the connection while records are still queued
     assert(PAIR.s.sock:linger(0))
     PAIR.s.sock:close()
+    -- the reset can reach the client after close() returns (e.g. on macOS
+    -- loopback), and until it does the kernel still accepts the queued
+    -- records; wait until it makes the client's socket readable
+    assert(wait.readable(PAIR.c:fd(), 1))
     assert(PAIR.c:sndtimeo(1))
     local sent, err, timeout = PAIR.c:sendfile(file, #data - total, total)
     assert.equal(sent, 0)
