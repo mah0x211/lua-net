@@ -192,7 +192,8 @@ commonName = supplied
 
         -- leaf server certificate signed by the intermediate
         local leaf_ext = assert(io.open(dir .. '/leaf_ext.cnf', 'w'))
-        leaf_ext:write('basicConstraints=critical,CA:FALSE\n')
+        leaf_ext:write('basicConstraints=critical,CA:FALSE\n',
+                       'subjectAltName=DNS:www.example.com\n')
         leaf_ext:close()
 
         local lcsr = assert(exec('openssl', {
@@ -298,7 +299,17 @@ commonName = supplied
         end
         local ca_crt = dir .. '/trusted-ca.crt'
         local ca_key = dir .. '/trusted-ca.key'
-        local function sign(name, cn)
+        -- Hostname verification matches subjectAltName only, so server
+        -- certificates carry their name as a DNS SAN; the CN is not
+        -- consulted.  openssl x509 -req drops CSR extensions, so the SAN is
+        -- supplied through -extfile.  cn_only omits the SAN.
+        local function sign(name, cn, cn_only)
+            local ext_path = dir .. '/' .. name .. '.ext'
+            local ext = assert(io.open(ext_path, 'w'))
+            if not cn_only then
+                ext:write('subjectAltName=DNS:', cn, '\n')
+            end
+            ext:close()
             openssl_ok({
                 'req',
                 '-new',
@@ -324,9 +335,12 @@ commonName = supplied
                 '-CAcreateserial',
                 '-days',
                 '36500',
+                '-extfile',
+                ext_path,
                 '-out',
                 dir .. '/' .. name .. '.crt',
             })
+            os.remove(ext_path)
         end
 
         -- the only CA the verifying client trusts
@@ -362,9 +376,13 @@ commonName = supplied
             '36500',
             '-subj',
             '/C=US/CN=www.example.com',
+            '-addext',
+            'subjectAltName=DNS:www.example.com',
         })
-        -- wrongname-server: valid chain but a different CN
+        -- wrongname-server: valid chain but a different name
         sign('wrongname-server', 'other.example.net')
+        -- cnonly-server: valid chain, the name only in the CN and no SAN
+        sign('cnonly-server', 'www.example.com', true)
         -- expired-server: valid chain but notAfter in 2021.  req/x509 cannot
         -- emit past dates, so sign it with openssl ca and explicit dates
         -- (same machinery as the CRL fixture above)
@@ -382,8 +400,11 @@ private_key = %s
 default_md = sha256
 default_days = 30
 policy = policy_any
+x509_extensions = server_cert
 [ policy_any ]
 commonName = supplied
+[ server_cert ]
+subjectAltName = DNS:www.example.com
 ]]):format(dir, dir, dir, ca_crt, ca_key))
         vcnf:close()
         assert(io.open(dir .. '/index.txt', 'w')):close()
@@ -420,6 +441,7 @@ commonName = supplied
         })
         os.remove(dir .. '/good-server.csr')
         os.remove(dir .. '/wrongname-server.csr')
+        os.remove(dir .. '/cnonly-server.csr')
         os.remove(dir .. '/expired-server.csr')
         os.remove(dir .. '/trusted-ca.srl')
 

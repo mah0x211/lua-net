@@ -41,6 +41,35 @@ strings and unknown string keys are ignored.
 `servername`. To disable certificate verification, also set
 `verify_name = false`; in that case `servername` may be omitted.
 
+## Server certificate identity
+
+With `verify_name = true`, `servername` is matched against the
+subjectAltName extension of the server certificate only: a host name must
+appear as a `DNS` entry, and an IP address literal as an `IP` entry.
+
+The subject Common Name (CN) is never consulted, on every supported OpenSSL
+version (RFC 9525). OpenSSL releases before 4.1 fall back to the CN when a
+certificate has no `DNS` entry; this fallback is disabled, so a certificate
+that names its host only in the CN fails the handshake with the
+verification error `hostname mismatch`.
+
+Certificates issued by public CAs carry subjectAltName. Self-signed and
+private-CA certificates must include it explicitly:
+
+```sh
+# self-signed
+openssl req -x509 -newkey rsa:2048 -nodes -keyout server.key -out server.crt \
+    -subj '/CN=www.example.com' -addext 'subjectAltName=DNS:www.example.com'
+
+# signed by a CA: openssl x509 -req drops the extensions of the CSR unless
+# they are copied (OpenSSL 3.0 or later) or supplied again with -extfile
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 365 \
+    -copy_extensions copy -out server.crt
+
+# inspect the names a certificate is valid for
+openssl x509 -in server.crt -noout -ext subjectAltName
+```
+
 ## TLS compatibility notes
 
 - If a server has ALPN configured and the client's ALPN list has no common

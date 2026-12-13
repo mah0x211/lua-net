@@ -48,6 +48,7 @@
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/x509v3.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -1081,11 +1082,20 @@ static int connect_lua(lua_State *L)
             errop  = "connect.SSL_set_tlsext_host_name";
             errmsg = "failed to set server name indication (SNI)";
             goto FAIL;
-        } else if (opts.verify_name &&
-                   SSL_set1_host(ctx->ssl, opts.servername) != 1) {
-            errop  = "connect.SSL_set1_host";
-            errmsg = "failed to set hostname for verification";
-            goto FAIL;
+        } else if (opts.verify_name) {
+            // Match the DNS servername against the subjectAltName DNS
+            // entries only (RFC 9525).  Before OpenSSL 4.1 the default
+            // falls back to the subject CN when no DNS SAN is present;
+            // disabling it explicitly keeps the result independent of
+            // the OpenSSL version.
+            X509_VERIFY_PARAM *param = SSL_get0_param(ctx->ssl);
+            X509_VERIFY_PARAM_set_hostflags(
+                param, X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
+            if (X509_VERIFY_PARAM_set1_host(param, opts.servername, 0) != 1) {
+                errop  = "connect.X509_VERIFY_PARAM_set1_host";
+                errmsg = "failed to set hostname for verification";
+                goto FAIL;
+            }
         }
     }
 

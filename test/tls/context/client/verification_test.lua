@@ -209,13 +209,34 @@ function testcase.client_verify_untrusted_chain_fails_handshake()
 end
 
 function testcase.client_verify_name_mismatch_fails_handshake()
-    -- a validly chained certificate whose CN does not match the
+    -- a validly chained certificate whose name does not match the
     -- servername must fail the handshake under full verification
     local port = free_port()
     local proc = start_s_server_cert(port, get_verify_fixture_dir() ..
                                          '/wrongname-server.crt',
                                      get_verify_fixture_dir() ..
                                          '/wrongname-server.key')
+    local ep, err, verify_error = connect_verifying_client(port,
+                                                           'www.example.com',
+                                                           true, true, true)
+    assert.is_nil(ep)
+    assert.not_nil(err)
+    assert.equal(verify_error, 'hostname mismatch')
+
+    proc:close()
+end
+
+function testcase.client_verify_cn_only_cert_fails_handshake()
+    -- the subject CN is never matched against the servername: a validly
+    -- chained certificate that names the host only in its CN, with no DNS
+    -- subjectAltName, must fail hostname verification.  OpenSSL before 4.1
+    -- falls back to the CN by default, so this catches a lost
+    -- X509_CHECK_FLAG_NEVER_CHECK_SUBJECT there.
+    local port = free_port()
+    local proc = start_s_server_cert(port, get_verify_fixture_dir() ..
+                                         '/cnonly-server.crt',
+                                     get_verify_fixture_dir() ..
+                                         '/cnonly-server.key')
     local ep, err, verify_error = connect_verifying_client(port,
                                                            'www.example.com',
                                                            true, true, true)
