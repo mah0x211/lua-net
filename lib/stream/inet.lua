@@ -44,7 +44,8 @@ local tls_stream_inet = require('net.tls.stream.inet')
 local DEFAULT_CONNECT_TIMEOUT = 30 -- seconds
 
 --- inet_stream_connect
---- Non-blocking connect to (host, port) as an AF_INET / SOCK_STREAM socket.
+--- Non-blocking connect to (host, port) as an AF_INET or AF_INET6
+--- SOCK_STREAM socket.
 --- The host is resolved here so that every resolved address can be tried:
 --- a non-blocking connect completes asynchronously, and when the outcome is
 --- a failure the next resolved address is attempted instead of giving up.
@@ -121,7 +122,7 @@ local function inet_stream_connect(host, port, sec)
 end
 
 --- inet_stream_bind
---- Bind an AF_INET / SOCK_STREAM socket to (host, port), applying
+--- Bind an AF_INET or AF_INET6 SOCK_STREAM socket to (host, port), applying
 --- reuseaddr / reuseport as requested.
 --- @param host string?
 --- @param port string|integer?
@@ -155,7 +156,7 @@ local Server = {}
 --- new_connection
 --- @param sock socket
 --- @return net.stream.inet.Socket sock
---- @return string? err
+--- @return any err
 function Server:new_connection(sock)
     return Socket(sock)
 end
@@ -166,7 +167,7 @@ Server = require('metamodule').new.Server(Server, 'net.stream.Server')
 --- @param host string?
 --- @param port string|integer
 --- @param opts table<string, any>?
---- @return net.stream.inet.Client? sock
+--- @return (net.stream.inet.Client|net.tls.stream.inet.Client)? sock
 --- @return any err
 --- @return boolean? timeout
 --- @return addrinfo? ai
@@ -254,7 +255,7 @@ end
 --- @param host string?
 --- @param port string|integer?
 --- @param opts table<string, any>?
---- @return net.stream.inet.Server? server
+--- @return (net.stream.inet.Server|net.tls.stream.inet.Server)? server
 --- @return any err
 --- @return addrinfo? ai
 local function new_server(host, port, opts)
@@ -312,7 +313,7 @@ end
 
 --- wrap
 --- @param fd integer
---- @return net.stream.Socket? sock
+--- @return net.stream.inet.Socket? sock
 --- @return any err
 local function wrap(fd)
     local sock, err = socket_wrap(fd)

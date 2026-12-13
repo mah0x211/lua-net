@@ -137,9 +137,19 @@ send a file from a socket.
 On macOS this method uses native `sendfile`. On Linux, native `sendfile`
 does not suppress `SIGPIPE`; see the [platform notes](socket.md).
 
+**NOTE:** on Linux, `sendfile(2)` can pass file pages to the network stack
+without copying them. if the transferred range of the file is modified after
+this method returns but before the peer has received it, the peer may receive
+the modified bytes. do not change that range of the file until the peer has
+consumed the data.
+
 
 ## len, err, timeout = sock:sendfilesync( fd, bytes [, offset] )
 
 synchronous version of sendfile method that uses advisory lock.
+
+unlike `sendfile`, whose `len` is always a number, this method returns
+`nil, err` (or `nil, nil, true` on a lock timeout) when the write lock cannot
+be acquired, before any byte is sent.
 
 

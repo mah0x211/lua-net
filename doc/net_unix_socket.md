@@ -9,7 +9,10 @@ send file descriptors along unix domain sockets.
 
 **Parameters**
 
-- `fd:integer`: file descriptor;
+- `fd:integer`: file descriptor to send. it stays owned by the caller:
+  `sendfd()` does not close it, and it must stay open until `sendfd()`
+  returns, including while the call is waiting to retry. the receiver gets
+  its own descriptor that refers to the same open file.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 - `flag, ...:string`: symbolic `MSG_*` names such as `dontwait` or
   `nosignal`.
@@ -45,7 +48,9 @@ receive file descriptors along unix domain sockets.
 - `timeout:boolean`: `true` if the receive deadline expires. `EAGAIN`,
   `EWOULDBLOCK`, and `EINTR` are retried internally.
 
-**NOTE:** all return values will be nil if closed by peer.
+**NOTE:** all return values will be nil if closed by peer. on a
+`SOCK_SEQPACKET` socket, a zero-length record that carries no descriptor is
+reported the same way, so it cannot be told apart from end of stream.
 
 **NOTE:** `recvfd()` consumes and discards the payload bytes of every
 message it processes — a `sendfd()` peer attaches a 1-byte dummy payload to

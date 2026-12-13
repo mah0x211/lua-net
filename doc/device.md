@@ -24,9 +24,19 @@ may contain:
 
 Each IPv4 or IPv6 address record may contain `address`, `netmask`, `broadcast`,
 and `point2point` string fields when the operating system provides them.
-Interface and address ordering is the ordering returned by `getifaddrs(3)`.
+
+The result is keyed by interface name, so iterating it with `pairs` visits
+the interfaces in no particular order. Only the `inet` and `inet6` arrays keep
+the order returned by `getifaddrs(3)`.
+
+Entries that `getifaddrs(3)` returns without a name or an address are
+skipped, so an interface that has no address entry does not appear in the
+result. When an individual attribute cannot be read (for example, the
+interface index, the MTU, or the numeric form of an address), that field is
+omitted and no error is returned.
 
 **Returns**
 
 - `interfaces:table`: interface name to interface information mapping;
-- `err:error`: error object when `getifaddrs(3)` fails.
+- `err:error`: error object when the result cannot be built at all: creating
+  the probe socket used to read MTUs fails, or `getifaddrs(3)` fails.

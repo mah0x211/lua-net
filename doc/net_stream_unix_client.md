@@ -10,10 +10,10 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.unix.Client](net
 
 **Parameters**
 
-- `pathname:string`: pathname of unix domain socket.
+- `pathname:string`: pathname of unix domain socket. on Linux, a name starting with a NUL byte is an abstract socket name; see [net.addrinfo](addrinfo.md#ai-err--addrinfounix-pathname--opts-).
 - `opts:table`
-    - `deadline:number`: specify a timeout seconds.
-    - `servername:string?`: server name used for the SNI extension and the certificate identity verification. AF_UNIX has no peer address, so enabling verification requires either this option or `verify_name = false` in `tlscfg`.
+    - `deadline:number?`: timeout in seconds to wait for the connection when it cannot complete immediately. it is passed to `gpoll.wait_writable`; when omitted, the wait has no timeout under the default gpoll provider. the TLS handshake is not included. (default is `nil`)
+    - `servername:string?`: server name used for the SNI extension and the certificate identity verification. a numeric IP literal disables SNI and switches the verification to IP identity matching. the UNIX socket path says nothing about the network identity of the server, so no name is derived from it: enabling verification requires either this option or `verify_name = false` in `tlscfg`. (default is `nil`)
     - `tlscfg:table?`: table that contains the following fields;
         - `protocol:string?`: protocol version that is one of the following strings (default is `default`);
             - `default`: default protocol version. (`TLSv1.2` and `TLSv1.3`)

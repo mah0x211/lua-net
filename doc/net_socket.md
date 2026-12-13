@@ -488,8 +488,12 @@ or setting both to zero, returns `nil, err` with an `EINVAL` error object.
 
 - `msg:table`: a table with the received data:
   - `data:string?`: payload bytes (present only when `bufsize > 0`).
-  - `cmsgs:table[]?`: array of cmsg descriptors, each `{ level = string,
-    type = string, data = userdata|string|table }`.
+  - `cmsgs:table[]?`: array of cmsg descriptors, each `{ level =
+    string|integer, type = string|integer, data = userdata|string|table }`.
+    `level` and `type` are short lowercase names (such as `socket` and
+    `rights`) for the pairs this module knows; any other pair keeps the
+    integer values reported by the OS, and its `data` is the raw payload
+    string.
     For `level='socket', type='rights'`, `data` is always an owning
     [net.scm_rights](net_scm_rights.md) queue, even for a single descriptor.
     Unclaimed descriptors are closed by queue `close()` or GC; `get()`
@@ -510,7 +514,11 @@ or setting both to zero, returns `nil, err` with an `EINVAL` error object.
 - `err:error`: error object.
 - `timeout:boolean`: `true` when the deadline elapsed before data arrived.
 
-**NOTE:** all return values will be nil if closed by peer.
+**NOTE:** when `bufsize` is positive, all return values will be nil if
+closed by peer. in cmsg-only mode (`bufsize` omitted or `0`), end of stream
+cannot be detected: after the peer has closed, the call returns a `msg`
+without `cmsgs` instead of nil. use a positive `bufsize` when you need to
+detect end of stream.
 
 
 ## msg, err, timeout = sock:recvmsgsync( [bufsize [, cmsgbuf [, flag, ...]]] )
@@ -616,6 +624,13 @@ send a message and optional ancillary data (cmsgs) via a socket.
 - `timeout:boolean`: `true` when the deadline elapsed with bytes still to send; `len` still reports the bytes accepted so far.
 
 **NOTE:** at least one of `msg` and `cmsg` must be provided.
+
+**NOTE:** whether control messages can be sent without payload depends on the
+OS and the socket type; `sendmsg()` passes the request to the OS as given.
+on Linux, a UNIX stream socket transfers `SCM_RIGHTS` descriptors only with
+at least one payload byte: with `msg` omitted or empty, the call can return
+`0, nil` without transferring any descriptor. to pass descriptors alone, use
+[sendfd()](net_unix_socket.md), which adds the required payload byte.
 
 
 ## len, err, timeout = sock:sendmsgsync( [msg [, addr [, cmsg [, flag, ...]]]] )

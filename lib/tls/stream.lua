@@ -100,7 +100,7 @@ local Server = {}
 
 --- close
 --- @return boolean ok
---- @return string? err
+--- @return any err
 function Server:close()
     -- dispose io-events
     self:unwait()

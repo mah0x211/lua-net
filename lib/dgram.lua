@@ -117,6 +117,7 @@ function Socket:broadcast(enable)
 end
 
 --- recvfrom
+--- @param bufsize integer?
 --- @param ... string flags
 --- @return string? str
 --- @return any err
@@ -147,6 +148,7 @@ function Socket:recvfrom(...)
 end
 
 --- recvfromsync
+--- @param bufsize integer?
 --- @param ... string flags
 --- @return string? str
 --- @return any err

@@ -155,8 +155,23 @@ client certificate; on the client side it is the server certificate.
 
 ### ok, errstr = ctx:get_verify_result()
 
-Returns `true` when the peer certificate chain verified successfully
-(`X509_V_OK`), otherwise `nil` and the verification error message.
+Returns the certificate verification result that OpenSSL stored for this
+connection (`SSL_get_verify_result`): `true` when the stored result is
+`X509_V_OK`, otherwise `nil` and the verification error message. After the
+SSL object has been released (by `ctx:close()` or a completed
+`ctx:shutdown()`), it returns `nil` and an `EINVAL` error object instead.
+
+`true` alone does not prove that the peer was authenticated. The stored
+result is also `X509_V_OK` before the handshake has verified anything, and
+when the peer sent no certificate at all (for example, a server that does
+not request client certificates). Check `ctx:get_peer_cert()` as well when
+you need to know that a certificate was presented and verified.
+
+The stored result is diagnostic and is independent of whether the handshake
+succeeded. With `verify_time = false`, a connection to a peer whose
+certificate has expired or is not yet valid succeeds, but this method still
+returns `nil` and the time error. With `verify_cert = false`, the handshake
+does not fail on verification errors, and this method may report them.
 
 ## Shutdown and close
 

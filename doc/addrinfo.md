@@ -31,6 +31,17 @@ Recognised opts keys:
 | `canonname` | `true` sets `AI_CANONNAME`.                                                                                  |
 | `flags`     | array of AI_* flag names (`passive`, `canonname`, `numerichost`, `numericserv`, `addrconfig`, `v4mapped`, `all`, plus `idn`, `canonidn` and `fqdn` where the platform defines them). |
 
+The `family`, `socktype`, and `protocol` columns list the common values, not
+every accepted name. These options are looked up in the same constant tables
+that `net.socket` uses, so they also accept `unspec` and the
+platform-dependent names defined there: `family` accepts `packet`, `route`,
+and `link`; `socktype` accepts `raw` and `rdm`; and `protocol` accepts
+`icmp`, `igmp`, `ipv6`, `raw`, `icmpv6`, and `sctp`, each only where the
+platform defines the constant. An unknown name raises an error. Accepting a
+name only means it is converted to its constant: whether the system resolver
+or `socket(2)` can use that combination is decided by the OS, which reports
+an error otherwise.
+
 
 ## ai, err = addrinfo.inet( host, port [, opts] )
 

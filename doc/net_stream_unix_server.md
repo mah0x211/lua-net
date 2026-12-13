@@ -10,7 +10,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.unix.Server](net
 
 **Parameters**
 
-- `pathname:string`: pathname of unix domain socket.
+- `pathname:string`: pathname of unix domain socket. on Linux, a name starting with a NUL byte is an abstract socket name; see [net.addrinfo](addrinfo.md#ai-err--addrinfounix-pathname--opts-).
 - `tlscfg:table?`: table that contains the following fields;
     - `cert:string`: certificate file path. To serve the full certificate chain, use a PEM file containing the leaf certificate followed by intermediate CA certificates (e.g. a `fullchain.pem`).
     - `key:string`: private key file path.
@@ -48,6 +48,11 @@ different `crls` contents use separate cached TLS contexts.
 - `sock`: instance of `net.stream.unix.Server` or `net.tls.stream.unix.Server`.
 - `err:error`: error object.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
+
+**NOTE:** binding to a filesystem pathname creates a socket file. the file
+is not removed when the server is closed or garbage-collected, and binding
+fails while it exists; remove it yourself (for example with `os.remove`)
+when it is no longer needed. Linux abstract names do not create a file.
 
 
 **e.g.**

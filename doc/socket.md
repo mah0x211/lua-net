@@ -48,7 +48,11 @@ Retryable results include a numeric count, including `0` without progress.
 
 wrap an existing socket file descriptor into a `net.socket` userdata.
 `FD_CLOEXEC`, `O_NONBLOCK` and `SO_NOSIGPIPE` (where available) are set
-on the descriptor as a side effect.
+on the descriptor as a side effect; if a later step fails, the flags already
+set are not restored. A descriptor that is not a socket is rejected. The
+userdata takes ownership of `fd` only on success; on failure the caller still
+owns it. The address family and socket type are not restricted; each
+operation reports an error if the socket cannot perform it.
 
 **Parameters**
 
@@ -253,8 +257,8 @@ For a Lua-class socket, its native handle is `sock.sock`.
 | --- | --- |
 | `copy, err = sock:dup()` | Duplicates the descriptor into a new native userdata with `FD_CLOEXEC` set. Closing one handle does not close the other. |
 | `fd, err = sock:unwrap()` | Runs registered cleanup callbacks and removes the userdata's metatable without closing the descriptor. The caller takes ownership of the returned fd; a previously closed socket returns `-1`. |
-| `handle, err = sock:addgcfn(errfn, fn, ...)` | Registers `fn(...)` for close/GC and returns an opaque string handle. `errfn` is a Lua error handler or `nil`. Callbacks run in reverse registration order. A closed socket returns `nil, err` with `EBADF`. |
-| `removed, err = sock:delgcfn(handle)` | Removes the registered callback identified by `handle`; returns `false` if it is no longer registered. |
+| `handle, err = sock:addgcfn(errfn, fn, ...)` | Registers `fn(...)` for close/GC and returns an opaque string handle (see [GC callback handles](#gc-callback-handles)). `errfn` is a Lua error handler or `nil`. Callbacks run in reverse registration order. A closed socket returns `nil, err` with `EBADF`. |
+| `removed, err = sock:delgcfn(handle)` | Removes the registration that currently matches `handle`; returns `false` if none matches, including after the socket is closed. |
 | `ok, err, timeout = sock:recvable([sec [, except]])` | Polls read readiness; `sec` defaults to `0` (immediate check). `except = true` also checks out-of-band readiness. |
 | `ok, err, timeout = sock:sendable([sec [, except]])` | Polls write readiness with the same timeout and exception arguments. |
 
@@ -265,6 +269,30 @@ When invoked from their own active GC thread, native `sock:close()` and
 The readiness methods return `true` for readiness (including hangup/error
 conditions), `false, nil, true` on timeout, or `false, err` on failure.
 The subsequent I/O call reports the actual I/O error or EOF.
+
+### GC callback handles
+
+`addgcfn` accepts at most 252 extra arguments after `fn`; more raise an
+error, as does an `errfn` that is neither a function nor `nil` or an `fn`
+that is not a function. When `fn` raises an error, `errfn` (if given) is
+used as the error handler of that call; the error is then discarded (or
+reported as described below) and the remaining callbacks still run.
+
+A handle identifies one registration on the socket that issued it. It is an
+opaque string: do not parse it, and do not use it as a permanent unique
+identifier. A handle is valid only while its registration exists. The
+registration ends when `delgcfn` removes it, or when `close`, `unwrap`, or
+garbage collection runs the callbacks.
+
+Once a registration has ended, its handle value may be issued again by a
+later `addgcfn` call, on the same socket or on another one. Values are not
+unique forever. Discard a handle as soon as its registration ends, and do not
+pass it to `delgcfn` afterwards: if the value has been reused, `delgcfn` may
+remove the newer registration. For the same reason, `false` from `delgcfn`
+means only that no registration currently matches the handle; it is not a
+promise that a stale handle keeps returning `false`.
+
+A malformed handle raises an argument error.
 
 GC-callback errors do not escape from close/GC. Diagnostic builds
 (`NET_COVERAGE` or builds without `NDEBUG`) report them to stderr via
