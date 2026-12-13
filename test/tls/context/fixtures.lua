@@ -192,7 +192,8 @@ commonName = supplied
 
         -- leaf server certificate signed by the intermediate
         local leaf_ext = assert(io.open(dir .. '/leaf_ext.cnf', 'w'))
-        leaf_ext:write('basicConstraints=critical,CA:FALSE\n')
+        leaf_ext:write('basicConstraints=critical,CA:FALSE\n',
+                       'subjectAltName=DNS:www.example.com\n')
         leaf_ext:close()
 
         local lcsr = assert(exec('openssl', {
@@ -298,7 +299,15 @@ commonName = supplied
         end
         local ca_crt = dir .. '/trusted-ca.crt'
         local ca_key = dir .. '/trusted-ca.key'
+        -- Hostname verification matches subjectAltName only, so every server
+        -- certificate carries its name as a DNS SAN; the CN is not consulted.
+        -- openssl x509 -req drops CSR extensions, so the SAN is supplied
+        -- through -extfile.
         local function sign(name, cn)
+            local ext_path = dir .. '/' .. name .. '.ext'
+            local ext = assert(io.open(ext_path, 'w'))
+            ext:write('subjectAltName=DNS:', cn, '\n')
+            ext:close()
             openssl_ok({
                 'req',
                 '-new',
@@ -324,9 +333,12 @@ commonName = supplied
                 '-CAcreateserial',
                 '-days',
                 '36500',
+                '-extfile',
+                ext_path,
                 '-out',
                 dir .. '/' .. name .. '.crt',
             })
+            os.remove(ext_path)
         end
 
         -- the only CA the verifying client trusts
@@ -362,6 +374,8 @@ commonName = supplied
             '36500',
             '-subj',
             '/C=US/CN=www.example.com',
+            '-addext',
+            'subjectAltName=DNS:www.example.com',
         })
         -- wrongname-server: valid chain but a different CN
         sign('wrongname-server', 'other.example.net')
@@ -382,8 +396,11 @@ private_key = %s
 default_md = sha256
 default_days = 30
 policy = policy_any
+x509_extensions = server_cert
 [ policy_any ]
 commonName = supplied
+[ server_cert ]
+subjectAltName = DNS:www.example.com
 ]]):format(dir, dir, dir, ca_crt, ca_key))
         vcnf:close()
         assert(io.open(dir .. '/index.txt', 'w')):close()

@@ -17,6 +17,10 @@ local function server_certificate(cert, key)
         cert,
         '-subj',
         '/C=US/CN=www.example.com',
+        -- hostname verification matches subjectAltName only; the subject
+        -- CN is never consulted
+        '-addext',
+        'subjectAltName=DNS:www.example.com',
     }))
 
     for line in p.stderr:lines() do
