@@ -63,33 +63,7 @@ local function exchange(crls)
         })), pair[2]:fd()))
         local cep = helpers.new_ep(cctx, 'client', pair[1]:fd())
         local sep = helpers.new_ep(sctx, 'server', pair[2]:fd())
-        local client_done
-        local server_done
-        for _ = 1, 64 do
-            if not client_done then
-                local want
-                client_done, failure, want = cctx:handshake()
-                if failure then
-                    break
-                end
-                assert(client_done or helpers.WANT[want])
-            end
-            helpers.pump(cep)
-            helpers.pump(sep)
-            if not server_done then
-                local result, serr, want = sctx:handshake()
-                assert.is_nil(serr)
-                server_done = result
-                assert(server_done or helpers.WANT[want])
-            end
-            helpers.pump(sep)
-            helpers.pump(cep)
-            if client_done and server_done then
-                break
-            end
-        end
-        assert(failure or (client_done and server_done),
-               'handshake did not complete')
+        failure = select(2, helpers.handshake_pair(cep, sep))
         verified, verify_error = cctx:get_verify_result()
     end)
     if cctx then

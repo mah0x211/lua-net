@@ -5,6 +5,7 @@ local context = require('net.tls.context')
 local client = require('net.tls.client')
 local server = require('net.tls.server')
 local cert_fixtures = require('test.tls.cert_fixtures')
+local helpers = require('test.tls.context.helpers')
 
 local CERT = os.tmpname()
 local KEY = os.tmpname()
@@ -35,46 +36,11 @@ local function exchange(protocol, callback)
         protocol = protocol,
         sni_callback = callback,
     })), pair[2]:fd()))
-    local cbio = cctx:get_bio()
-    local sbio = sctx:get_bio()
-    local client_done = false
-    local server_done = false
     local failure
-
-    local function pump(bio)
-        local _, err = bio:drain()
-        assert.is_nil(err)
-        _, err = bio:fill()
-        assert.is_nil(err)
-    end
-
     local ok, err = pcall(function()
-        for _ = 1, 64 do
-            if not client_done then
-                local done, err = cctx:handshake()
-                assert.is_nil(err)
-                client_done = done
-            end
-            pump(cbio)
-            pump(sbio)
-            if not server_done then
-                local result, err, want = sctx:handshake()
-                server_done = result == true
-                if err then
-                    failure = err
-                    break
-                end
-                assert(server_done or want == context.WANT_READ or want ==
-                           context.WANT_WRITE)
-            end
-            pump(sbio)
-            pump(cbio)
-            if server_done and client_done then
-                break
-            end
-        end
-        assert(failure or (server_done and client_done),
-               'handshake did not complete')
+        local cep = helpers.new_ep(cctx, 'client', pair[1]:fd())
+        local sep = helpers.new_ep(sctx, 'server', pair[2]:fd())
+        failure = select(2, helpers.handshake_pair(cep, sep))
     end)
     assert(cctx:close())
     assert(sctx:close())

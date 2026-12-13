@@ -6,6 +6,18 @@ local cert_fixtures = require('test.tls.cert_fixtures')
 local CERT = os.tmpname()
 local KEY = os.tmpname()
 
+-- Source of the handshake helpers for the new states. Tests run in the test
+-- file's directory, where a new state cannot resolve the module by name, so
+-- read it from the path it was loaded from while the file is being loaded.
+local HELPERS = (function()
+    local helpers = require('test.tls.context.helpers')
+    local path = debug.getinfo(helpers.new_ep, 'S').source:sub(2)
+    local file = assert(io.open(path))
+    local src = assert(file:read('*a'))
+    file:close()
+    return src
+end)()
+
 function testcase.after_all()
     os.remove(CERT)
     os.remove(KEY)
@@ -26,38 +38,23 @@ function testcase.get_peer_cert_preserves_allocation_error()
     }) do
         do
             local ok, success, result = L:dostring([[
-                local cert, key, headroom = ...
+                local cert, key, headroom, helpers_src = ...
                 local socket = require('net.socket')
                 local context = require('net.tls.context')
                 local client = require('net.tls.client')({})
                 local server = assert(require('net.tls.server')({cert = cert, key = key}))
                 local memlimit = require('memlimit')
+                local helpers = assert((loadstring or load)(helpers_src,
+                                                            '=helpers'))()
                 local pair = assert(socket.pair({socktype = 'stream'}))
                 local cctx = assert(context.connect(client, pair[1]:fd(), {
                     verify_cert = false,
                     verify_name = false,
                 }))
                 local sctx = assert(context.accept(server, pair[2]:fd()))
-                local endpoints = {cctx, sctx}
-                local done = {}
-                for _ = 1, 64 do
-                    for i, ctx in ipairs(endpoints) do
-                        if not done[i] then
-                            local success, err, want = ctx:handshake()
-                            assert(not err, tostring(err))
-                            assert(success or want == context.WANT_READ or
-                                   want == context.WANT_WRITE)
-                            done[i] = success
-                        end
-                        local bio = ctx:get_bio()
-                        local _, err = bio:drain()
-                        assert(not err, tostring(err))
-                        _, err = bio:fill()
-                        assert(not err, tostring(err))
-                    end
-                    if done[1] and done[2] then break end
-                end
-                assert(done[1] and done[2], 'handshake did not complete')
+                assert(helpers.handshake_pair(
+                    helpers.new_ep(cctx, 'client', pair[1]:fd()),
+                    helpers.new_ep(sctx, 'server', pair[2]:fd())))
                 local padding = string.rep('a', memlimit.minsize())
                 collectgarbage('collect')
                 collectgarbage('collect')
@@ -75,7 +72,7 @@ function testcase.get_peer_cert_preserves_allocation_error()
                 assert(pair[1]:close())
                 assert(pair[2]:close())
                 return success, result, #padding
-            ]], CERT, KEY, headroom)
+            ]], CERT, KEY, headroom, HELPERS)
             assert(ok, success)
             if success then
                 assert.match(result, '^%-%-%-%-%-BEGIN CERTIFICATE', false)

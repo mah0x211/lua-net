@@ -102,33 +102,7 @@ local function exchange(opts, client_opts)
         sctx = assert(context.accept(assert(server(opts)), pair[2]:fd()))
         local cep = helpers.new_ep(cctx, 'client', pair[1]:fd())
         local sep = helpers.new_ep(sctx, 'server', pair[2]:fd())
-        local cd, sd
-        for _ = 1, 64 do
-            if not cd then
-                local want
-                cd, failure, want = cctx:handshake()
-                if failure then
-                    break
-                end
-                assert(cd or helpers.WANT[want])
-            end
-            helpers.pump(cep)
-            helpers.pump(sep)
-            if not sd then
-                local want
-                sd, failure, want = sctx:handshake()
-                if failure then
-                    break
-                end
-                assert(sd or helpers.WANT[want])
-            end
-            helpers.pump(sep)
-            helpers.pump(cep)
-            if cd and sd then
-                break
-            end
-        end
-        assert(failure or (cd and sd), 'handshake did not complete')
+        failure = select(2, helpers.handshake_pair(cep, sep))
         local verified
         verified, verify_error = sctx:get_verify_result()
         if not failure then
