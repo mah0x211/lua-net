@@ -1,4 +1,4 @@
-# The HRR tests offer ffdhe2048 first, then P-256. Only accept P-256.
+# The HRR tests offer X25519 first, then P-256. Only accept P-256.
 openssl_conf = test_init
 
 [test_init]

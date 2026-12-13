@@ -108,7 +108,11 @@ local function waitio(ep, want, deadline)
         if not ok then
             return false, err or 'timed out'
         end
-        err = select(2, ep.bio:fill())
+        local _, ferr, _, eof = ep.bio:fill()
+        err = ferr
+        if eof then
+            ep.eof = true
+        end
         if err and (err.type == errno.ECONNRESET or err.type == errno.EPIPE) then
             -- the peer vanished; see pump()
             ep.dead = true
@@ -300,6 +304,13 @@ local function close_ep(ep)
                 dispose()
                 return true
             end
+        elseif ep.eof then
+            -- the peer closed the connection after our close_notify without
+            -- sending its own (OpenSSL 1.1.1 s_server does this).  Our side
+            -- of the shutdown is complete; the initiator does not have to
+            -- wait for the reply (RFC 5246 7.2.1), so treat it as closed.
+            dispose()
+            return true
         else
             -- shutdown failed; dispose the context before reporting
             dispose()

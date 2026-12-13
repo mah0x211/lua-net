@@ -33,7 +33,14 @@ local function server_certificate(cert, key)
     end
 end
 
+-- Every client CA gets a distinct subject.  Tests trust several client CAs
+-- at once; OpenSSL 1.1.1 picks the issuer by subject name alone when the
+-- leaf has no authorityKeyIdentifier (openssl x509 -req adds none before
+-- 3.0), so CAs sharing a subject make the signature check fail.
+local CLIENT_CA_SEQ = 0
+
 local function client_certificate(dir)
+    CLIENT_CA_SEQ = CLIENT_CA_SEQ + 1
     local cca = assert(exec('openssl', {
         'req',
         '-x509',
@@ -47,7 +54,7 @@ local function client_certificate(dir)
         '-out',
         dir .. '/ca.crt',
         '-subj',
-        '/CN=ClientTestCA',
+        '/CN=ClientTestCA-' .. CLIENT_CA_SEQ,
     }))
     for _ in cca.stderr:lines() do
     end
@@ -208,6 +215,9 @@ basicConstraints = critical,CA:false
 keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth,clientAuth
 subjectAltName = DNS:localhost
+[ req ]
+distinguished_name = req_dn
+[ req_dn ]
 ]]):format(dir))
     openssl({
         'req',
@@ -221,6 +231,11 @@ subjectAltName = DNS:localhost
         dir .. '/ca.key',
         '-out',
         dir .. '/ca.crt',
+        -- use ca.cnf rather than the default config: OpenSSL 1.1.1 would
+        -- add the default CA extensions on top of -addext, and a CA with
+        -- duplicate extensions is rejected as an issuer
+        '-config',
+        dir .. '/ca.cnf',
         '-subj',
         '/CN=' .. (common_name or 'CRLTestCA'),
         '-addext',

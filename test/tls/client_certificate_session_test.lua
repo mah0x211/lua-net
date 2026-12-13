@@ -136,17 +136,19 @@ function testcase.client_sessions_resume_only_for_the_same_certificate()
             peer:sndtimeo(5)
             local ok, err = pcall(function()
                 assert(peer:write('GET / HTTP/1.0\r\n\r\n'))
-                local chunks = {}
-                while true do
+                -- Read up to the end marker s_server -www writes rather than
+                -- to EOF: OpenSSL 1.1.1 s_server closes without close_notify,
+                -- which the client correctly reports as a truncated read.
+                local response = ''
+                while not response:find('</HTML>', 1, true) do
                     local data, rerr, timeout = peer:read()
                     assert.is_nil(rerr)
                     assert.is_nil(timeout)
                     if not data then
                         break
                     end
-                    chunks[#chunks + 1] = data
+                    response = response .. data
                 end
-                local response = table.concat(chunks)
                 -- s_server reports SSL_session_reused() and the authenticated
                 -- peer certificate in its real HTTP response.
                 local reused = response:find('\nReused, ', 1, true) ~= nil

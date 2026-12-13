@@ -1,6 +1,6 @@
 local testcase = require('testcase')
 
--- With test/openssl.cnf, the first ffdhe2048 key share must trigger HRR.
+-- With test/openssl.cnf, the first X25519 key share must trigger HRR.
 if os.getenv('OPENSSL_CONF') then
     local assert = require('assert')
     local mkdir = require('mkdir')
@@ -54,7 +54,7 @@ if os.getenv('OPENSSL_CONF') then
         local reused, _, trace = ticket_connection(lsock, root, '-tls1_3', nil,
                                                    false, {
             servername = 'www.example.com',
-            groups = 'ffdhe2048:P-256',
+            groups = 'X25519:P-256',
         })
         assert.is_false(reused)
         -- RFC 8446's fixed ServerHello.random identifies HelloRetryRequest.
@@ -92,7 +92,7 @@ if os.getenv('OPENSSL_CONF') then
         reused, _, trace = ticket_connection(lsock, root, '-tls1_3', nil, false,
                                              {
             servername = 'www.example.com',
-            groups = 'ffdhe2048:P-256',
+            groups = 'X25519:P-256',
             cert = CLIENT_CERT_FIXTURE_DIR .. '/client.crt',
             key = CLIENT_CERT_FIXTURE_DIR .. '/client.key',
         })
@@ -106,7 +106,7 @@ if os.getenv('OPENSSL_CONF') then
         local err = assert.throws(ticket_connection, lsock, root, '-tls1_3',
                                   nil, false, {
             servername = 'www.example.com',
-            groups = 'ffdhe2048:P-256',
+            groups = 'X25519:P-256',
         })
         assert.match(err, 'certificate')
         assert.equal(calls, 1)
@@ -132,7 +132,7 @@ if os.getenv('OPENSSL_CONF') then
         local reused, _, trace = ticket_connection(lsock, root, '-tls1_3', nil,
                                                    false, {
             servername = 'unknown.example.com',
-            groups = 'ffdhe2048:P-256',
+            groups = 'X25519:P-256',
         })
         assert.is_false(reused)
         assert.is_true(trace:gsub('%s+', ''):find(
