@@ -378,28 +378,103 @@ local function make_loopback_pair()
     return csock, ssock
 end
 
+--- Drive both endpoints through the handshake in one process.
+--- The handshake is an exchange of flights: an endpoint runs until it has
+--- sent its flight and needs the peer's reply (WANT_READ), then the peer
+--- waits until that flight is readable on its fd, reads it and runs in turn.
+--- An endpoint that has read only part of a flight sends nothing, so it
+--- keeps the turn and waits for the rest.
+--- @param cep table client endpoint
+--- @param sep table server endpoint
+--- @return boolean ok
+--- @return string? err
 local function handshake_pair(cep, sep)
-    for _ = 1, 100 do
-        if cep.done and sep.done then
-            return true
-        end
-        for _, ep in ipairs({
-            cep,
-            sep,
-        }) do
-            if not ep.done then
-                local ok, err, want = ep.ctx:handshake()
-                pump(ep)
-                if ok then
-                    ep.done = true
-                else
-                    assert(want and WANT[want],
-                           ep.name .. ':handshake: ' .. tostring(err))
-                end
+    local deadline = new_deadline(DEADLINE)
+
+    --- send the queued ciphertext, waiting while the socket buffer is full
+    --- @return integer? sent
+    --- @return string? err
+    local function send(ep)
+        local sent = 0
+        while true do
+            local n, err, again = ep.bio:drain()
+            assert(n, ep.name .. ':bio:drain: ' .. tostring(err))
+            sent = sent + n
+            if not again then
+                return sent
+            end
+            local done, sec = deadline:is_done()
+            if done or not wait.writable(ep.fd, sec) then
+                return nil, ep.name .. ':handshake: timed out'
             end
         end
     end
-    return false, 'handshake did not converge'
+
+    --- run the endpoint until it finishes or needs the peer's reply
+    --- @return integer? sent
+    --- @return string? err
+    local function advance(ep)
+        local sent = 0
+        while true do
+            local ok, err, want = ep.ctx:handshake()
+            local n, serr = send(ep)
+            if not n then
+                return nil, serr
+            end
+            sent = sent + n
+            if ok then
+                ep.done = true
+                return sent
+            end
+            assert(want and WANT[want],
+                   ep.name .. ':handshake: ' .. tostring(err))
+            if want == tls_context.WANT_READ then
+                return sent
+            end
+        end
+    end
+
+    --- wait for the peer's flight and read what has arrived
+    --- @return boolean ok
+    --- @return string? err
+    local function receive(ep)
+        local done, sec = deadline:is_done()
+        if done or not wait.readable(ep.fd, sec) then
+            return false, ep.name .. ':handshake: timed out'
+        end
+        local _, err, _, eof = ep.bio:fill()
+        assert(not err, ep.name .. ':bio:fill: ' .. tostring(err))
+        if eof then
+            return false, ep.name .. ':handshake: peer closed'
+        end
+        return true
+    end
+
+    -- the client sends the first flight
+    local sent, err = advance(cep)
+    if not sent then
+        return false, err
+    end
+    local ep, peer = sep, cep
+    while not (cep.done and sep.done) do
+        if ep.done then
+            -- the peer still needs the flight this endpoint has sent
+            ep, peer = peer, ep
+        end
+        local ok
+        ok, err = receive(ep)
+        if not ok then
+            return false, err
+        end
+        sent, err = advance(ep)
+        if not sent then
+            return false, err
+        elseif sent > 0 or ep.done then
+            -- this endpoint has replied; the turn passes to the peer
+            ep, peer = peer, ep
+        end
+    end
+    return true
 end
 
 return {
