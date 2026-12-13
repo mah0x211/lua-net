@@ -20,6 +20,13 @@ local get_server_config = support.get_server_config
 local get_verify_fixture_dir = support.get_verify_fixture_dir
 local UNVERIFIED = { verify_name = false, verify_cert = false }
 
+-- X509_verify_cert_error_string() wording differs between OpenSSL releases
+-- ('self signed certificate' / 'Hostname mismatch' in 1.1.1), so compare
+-- the verification errors case- and hyphen-insensitively.
+local function verify_error_text(s)
+    return (string.gsub(string.lower(tostring(s)), '-', ' '))
+end
+
 function testcase.after_each()
     support.after_each()
 end
@@ -203,7 +210,7 @@ function testcase.client_verify_untrusted_chain_fails_handshake()
                                                            true, true, true)
     assert.is_nil(ep)
     assert.not_nil(err)
-    assert.equal(verify_error, 'self-signed certificate')
+    assert.equal(verify_error_text(verify_error), 'self signed certificate')
 
     proc:close()
 end
@@ -221,7 +228,7 @@ function testcase.client_verify_name_mismatch_fails_handshake()
                                                            true, true, true)
     assert.is_nil(ep)
     assert.not_nil(err)
-    assert.equal(verify_error, 'hostname mismatch')
+    assert.equal(verify_error_text(verify_error), 'hostname mismatch')
 
     proc:close()
 end
@@ -242,7 +249,7 @@ function testcase.client_verify_cn_only_cert_fails_handshake()
                                                            true, true, true)
     assert.is_nil(ep)
     assert.not_nil(err)
-    assert.equal(verify_error, 'hostname mismatch')
+    assert.equal(verify_error_text(verify_error), 'hostname mismatch')
 
     proc:close()
 end
@@ -260,7 +267,7 @@ function testcase.client_verify_expired_cert_fails_handshake()
                                                            true, true, true)
     assert.is_nil(ep)
     assert.not_nil(err)
-    assert.equal(verify_error, 'certificate has expired')
+    assert.equal(verify_error_text(verify_error), 'certificate has expired')
 
     proc:close()
 end

@@ -57,6 +57,9 @@ default_crl_days = 30
 policy = policy_any
 [ policy_any ]
 commonName = supplied
+[ req ]
+distinguished_name = req_dn
+[ req_dn ]
 ]]):format(dir, dir, dir, dir, dir))
         cnf:close()
 

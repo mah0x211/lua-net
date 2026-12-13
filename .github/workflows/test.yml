@@ -59,7 +59,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/mah0x211/lua-ci:latest
+    name: test (${{ matrix.lua-version }}, OpenSSL ${{ matrix.openssl.version }})
     strategy:
+      fail-fast: false
       matrix:
         lua-version:
           - "5.1.:latest"
@@ -67,6 +69,25 @@ jobs:
           - "5.3.:latest"
           - "5.4.:latest"
           - "lj-v2.1:latest"
+        # OpenSSL is built from a pinned release instead of using the
+        # image's system library, so an image update cannot change the
+        # version under test.  3.5 is the LTS release tested on every
+        # runtime; 1.1.1 (the oldest supported release) and the latest 4.x
+        # are tested on one runtime.
+        openssl:
+          - version: "3.5.10"
+            sha256: "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+        include:
+          - lua-version: "5.4.:latest"
+            openssl:
+              version: "1.1.1w"
+              sha256: "cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8"
+          - lua-version: "5.4.:latest"
+            openssl:
+              version: "4.1.1"
+              sha256: "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
+    env:
+      OPENSSL_PREFIX: /opt/openssl-${{ matrix.openssl.version }}
     steps:
     -
       name: Switch Lua Version
@@ -77,9 +98,35 @@ jobs:
       name: Checkout
       uses: actions/checkout@v4
     -
+      name: Cache OpenSSL
+      id: openssl-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.OPENSSL_PREFIX }}
+        key: openssl-${{ matrix.openssl.version }}-${{ hashFiles('.github/scripts/build-openssl.sh') }}
+    -
+      name: Build OpenSSL
+      if: steps.openssl-cache.outputs.cache-hit != 'true'
+      run: |
+        sh .github/scripts/build-openssl.sh ${{ matrix.openssl.version }} ${{ matrix.openssl.sha256 }}
+    -
+      name: Use OpenSSL
+      run: |
+        echo "$OPENSSL_PREFIX/bin" >> "$GITHUB_PATH"
+        echo "LD_LIBRARY_PATH=$OPENSSL_PREFIX/lib" >> "$GITHUB_ENV"
+    -
       name: Install
       run: |
-        NET_COVERAGE=1 luarocks make
+        NET_COVERAGE=1 luarocks make OPENSSL_DIR="$OPENSSL_PREFIX"
+    -
+      name: Check OpenSSL version
+      run: |
+        openssl version
+        openssl version | grep -F "OpenSSL ${{ matrix.openssl.version }} "
+        lib=$(lua -e "for p in package.cpath:gmatch('[^;]+') do local f = p:gsub('%?', 'net/tls/context') local h = io.open(f) if h then h:close() print(f) return end end")
+        ldd "$lib" | grep -E 'libssl|libcrypto'
+        ldd "$lib" | grep -E 'lib(ssl|crypto)' | grep -v -F "$OPENSSL_PREFIX/lib/" && exit 1
+        true
     -
       name: Install Tools
       run: |
