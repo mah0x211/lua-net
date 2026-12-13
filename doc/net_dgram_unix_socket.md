@@ -102,3 +102,35 @@ bind a name to a socket.
 - `err:error`: error object.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 
+```lua
+local unix = require('net.dgram.unix')
+local addrinfo = require('net.addrinfo')
+local server = assert(unix.new())
+assert(server:bind('server.sock'))
+-- a client bound to a pathname can receive replies there
+local client = assert(unix.new())
+assert(client:bind('client.sock'))
+local dest = assert(addrinfo.unix('server.sock', {
+    socktype = 'dgram',
+}))
+assert(client:sendto('hello', dest) == 5)
+local msg, err, timeout, ai = server:recvfrom()
+assert(msg == 'hello' and ai:addr() == 'client.sock', err)
+assert(server:sendto('world', ai) == 5)
+assert(client:recvfrom() == 'world')
+
+-- connect sets the destination of send
+local other = assert(unix.new())
+assert(other:connect('server.sock'))
+assert(other:send('ping') == 4)
+msg, err, timeout, ai = server:recvfrom()
+-- a sender that is not bound has no address
+assert(msg == 'ping' and ai == nil, err)
+
+other:close()
+client:close()
+server:close()
+-- the socket files are not removed by close
+os.remove('server.sock')
+os.remove('client.sock')
+```

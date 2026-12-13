@@ -25,6 +25,25 @@ support return an error when they are called.
 - `sock:net.dgram.inet.Socket`: instance of `net.dgram.inet.Socket`.
 - `err:error`: error object.
 
+```lua
+local inet = require('net.dgram.inet')
+local unix = require('net.stream.unix')
+local orig = assert(inet.new())
+assert(orig:bind('127.0.0.1', 0))
+-- pass the socket over a unix socket, as to another process
+local socks = assert(unix.pair())
+local _, err = socks[1]:sendfd(orig:fd())
+assert(not err, err)
+local fdq = assert(socks[2]:recvfd())
+-- the socket created by wrap owns the received descriptor
+local sock = assert(inet.wrap(fdq:get()))
+assert(sock:getsockname():port() == orig:getsockname():port())
+sock:close()
+orig:close()
+socks[1]:close()
+socks[2]:close()
+```
+
 
 ## sock, err = inet.new()
 
