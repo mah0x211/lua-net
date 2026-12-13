@@ -16,26 +16,29 @@ Configure client-certificate verification and SNI in the constructor's
 local new_tls_server = require('net.tls.server')
 local inet = require('net.stream.inet')
 
+-- one net.tls.server per virtual host; a real deployment would load a
+-- different certificate for each name
 local vhosts = {
-    ['example.com'] = assert(new_tls_server({
-        cert = 'example.com.crt',
-        key = 'example.com.key',
+    ['localhost'] = assert(new_tls_server({
+        cert = 'server.crt',
+        key = 'server.key',
     })),
 }
 
-local server = assert(inet.server.new('127.0.0.1', 8443, {
+local server = assert(inet.server.new('127.0.0.1', 0, {
     tlscfg = {
-        cert = 'default.crt',
-        key = 'default.key',
+        cert = 'server.crt',
+        key = 'server.key',
         verify_mode = 'require',
         verify_depth = 3,
-        cafile = 'mycompany-ca.pem',
+        cafile = 'ca.crt',
         capath = '.',
         sni_callback = function(hostname)
             return vhosts[hostname]
         end,
     },
 }))
+server:close()
 ```
 
 See the `tlscfg` options documented by

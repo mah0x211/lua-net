@@ -17,12 +17,29 @@ type, including regular files and pipes, not just sockets. Garbage collection
 closes only unclaimed descriptors.
 
 ```lua
-local fdq, err, timeout = sock:recvfd()
-if fdq then
-    local fd = fdq:get() -- caller now owns fd
-    -- use fd, then close it
-    fdq:close() -- close any remaining descriptors
-end
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local spare = assert(unix.pair())
+
+-- the sender keeps its own descriptor; the receiver gets a new one
+local _, err = socks[1]:sendfd(spare[1]:fd())
+assert(not err, err)
+
+local fdq, timeout
+fdq, err, timeout = socks[2]:recvfd()
+assert(fdq, err or (timeout and 'timed out' or 'closed'))
+local fd = fdq:get() -- caller now owns fd
+-- use fd, then close it; wrapping it in a socket is one way to do both
+local sock = assert(unix.wrap(fd))
+assert(sock:send('ping'))
+assert(spare[2]:recv() == 'ping')
+sock:close()
+fdq:close() -- close any remaining descriptors
+
+socks[1]:close()
+socks[2]:close()
+spare[1]:close()
+spare[2]:close()
 ```
 
 

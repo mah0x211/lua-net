@@ -56,29 +56,53 @@ to ensure subsequent clients load the new credentials.
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, timeout, ai = unix.client.new('/tmp/example.sock')
+-- a local server to connect to
+local server = assert(unix.server.new('example.sock'))
+assert(server:listen())
+
+local sock, err, timeout = unix.client.new('example.sock')
+assert(sock, err or (timeout and 'timed out'))
+sock:close()
+server:close()
+-- the socket file stays after close
+os.remove('example.sock')
 ```
 
 To present a client certificate while verifying the server certificate:
 
 ```lua
 local unix = require('net.stream.unix')
-local sock = assert(unix.client.new('/tmp/service.sock', {
-    servername = 'service.example.com',
+local server = assert(unix.server.new('service.sock'))
+assert(server:listen())
+
+-- the socket path says nothing about the server identity, so the name to
+-- verify is given with servername
+local sock = assert(unix.client.new('service.sock', {
+    servername = 'localhost',
     tlscfg = {
-        cert = 'client-chain.pem',
-        key = 'client-key.pem',
-        cafile = 'server-ca.pem',
+        cert = 'client.crt',
+        key = 'client.key',
+        cafile = 'ca.crt',
     },
 }))
+sock:close()
+server:close()
+os.remove('service.sock')
 ```
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, timeout, ai = unix.client.new('/tmp/example.sock', {
+local server = assert(unix.server.new('example.sock'))
+assert(server:listen())
+
+local sock, err, timeout = unix.client.new('example.sock', {
     tlscfg = {
         verify_cert = false,
         verify_name = false,
     },
 })
+assert(sock, err or (timeout and 'timed out'))
+sock:close()
+server:close()
+os.remove('example.sock')
 ```

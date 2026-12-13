@@ -41,5 +41,9 @@ create a pair of connected sockets.
 
 ```lua
 local unix = require('net.stream.unix')
-local socks, err = unix.pair()
+local socks = assert(unix.pair())
+assert(socks[1]:write('hello'))
+assert(socks[2]:read() == 'hello')
+socks[1]:close()
+socks[2]:close()
 ```

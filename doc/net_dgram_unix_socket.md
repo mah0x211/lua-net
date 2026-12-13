@@ -43,7 +43,11 @@ create a pair of connected sockets
 
 ```lua
 local unix = require('net.dgram.unix')
-local socks, err = unix.pair()
+local socks = assert(unix.pair())
+assert(socks[1]:send('hello'))
+assert(socks[2]:recv() == 'hello')
+socks[1]:close()
+socks[2]:close()
 ```
 
 
@@ -60,7 +64,8 @@ create an instance of `net.dgram.unix.Socket`.
 
 ```lua
 local unix = require('net.dgram.unix')
-local sock, err = unix.new()
+local sock = assert(unix.new())
+sock:close()
 ```
 
 ## Methods

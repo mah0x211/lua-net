@@ -13,11 +13,21 @@ keys, `SSL_CTX` values, and `SSL_SESSION` values are not exposed to Lua.
 
 ```lua
 local new_cache = require('net.tls.cache')
+local inet = require('net.stream.inet')
 
 local cache = new_cache({
     ctx_capacity = 64,
     session_capacity = 64,
 })
+-- servers and clients created with the same cache share TLS contexts
+local server = assert(inet.server.new('127.0.0.1', 0, {
+    tlscfg = {
+        cert = 'server.crt',
+        key = 'server.key',
+        cache = cache,
+    },
+}))
+server:close()
 ```
 
 **Options**

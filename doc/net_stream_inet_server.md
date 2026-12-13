@@ -61,31 +61,39 @@ To require a client certificate and check it against CRLs:
 
 ```lua
 local inet = require('net.stream.inet')
-local file = assert(io.open('client-ca.crl', 'r'))
+local file = assert(io.open('ca.crl', 'r'))
 local crls = file:read('*a')
 file:close()
-local sock = assert(inet.server.new('127.0.0.1', 8443, {
+local sock = assert(inet.server.new('127.0.0.1', 0, {
     tlscfg = {
-        cert = 'server-chain.pem',
-        key = 'server-key.pem',
+        cert = 'server.crt',
+        key = 'server.key',
         verify_mode = 'require',
-        cafile = 'client-ca.pem',
+        cafile = 'ca.crt',
         crls = crls,
     },
 }))
+sock:close()
 ```
 
 ```lua
 local inet = require('net.stream.inet')
-local sock, err = inet.server.new('127.0.0.1', 8080)
+-- port 0 lets the system choose a free port
+local sock, err = inet.server.new('127.0.0.1', 0)
+assert(sock, err)
+assert(sock:listen())
+print('listening on port', sock:getsockname():port())
+sock:close()
 ```
 
 ```lua
 local inet = require('net.stream.inet')
-local sock, err = inet.server.new('127.0.0.1', 8080, {
+local sock, err = inet.server.new('127.0.0.1', 0, {
     tlscfg = {
-        cert = './cert.pem',
-        key = './cert.key',
+        cert = 'server.crt',
+        key = 'server.key',
     },
 })
+assert(sock, err)
+sock:close()
 ```

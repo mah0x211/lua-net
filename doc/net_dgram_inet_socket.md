@@ -73,8 +73,13 @@ Success returns `true, nil, nil, ai`; failure returns `false, err` or
 
 ```lua
 local inet = require('net.dgram.inet')
-local sock, err = assert(inet.new())
-local ok, err, timeout, ai = sock:connect('127.0.0.1','8080')
+local sock = assert(inet.new())
+-- connecting a datagram socket only sets its default destination;
+-- nothing is sent to the peer
+local ok, err, timeout, ai = sock:connect('127.0.0.1', 8080)
+assert(ok, err or 'timed out')
+assert(ai:addr() == '127.0.0.1' and ai:port() == 8080)
+sock:close()
 ```
 
 
@@ -105,8 +110,12 @@ the last attempt.
 
 ```lua
 local inet = require('net.dgram.inet')
-local sock, err = assert(inet.new())
-local ok, err, ai = sock:bind('127.0.0.1', '8080', { reuseaddr = true })
+local sock = assert(inet.new())
+-- port 0 lets the system choose a free port
+local ok, err = sock:bind('127.0.0.1', 0, { reuseaddr = true })
+assert(ok, err)
+print('bound to port', sock:getsockname():port())
+sock:close()
 ```
 
 

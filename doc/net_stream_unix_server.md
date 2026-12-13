@@ -61,27 +61,37 @@ To require a client certificate and check it against CRLs:
 
 ```lua
 local unix = require('net.stream.unix')
-local file = assert(io.open('client-ca.crl', 'r'))
+local file = assert(io.open('ca.crl', 'r'))
 local crls = file:read('*a')
 file:close()
-local sock = assert(unix.server.new('/tmp/service.sock', {
-    cert = 'server-chain.pem',
-    key = 'server-key.pem',
+local sock = assert(unix.server.new('service.sock', {
+    cert = 'server.crt',
+    key = 'server.key',
     verify_mode = 'require',
-    cafile = 'client-ca.pem',
+    cafile = 'ca.crt',
     crls = crls,
 }))
+sock:close()
+os.remove('service.sock')
 ```
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, ai = unix.server.new('/tmp/example.sock')
+local sock, err = unix.server.new('example.sock')
+assert(sock, err)
+assert(sock:listen())
+sock:close()
+-- the socket file is not removed by close
+os.remove('example.sock')
 ```
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, ai = unix.server.new('/tmp/example.sock', {
-    cert = './cert.pem',
-    key = './cert.key',
+local sock, err = unix.server.new('example.sock', {
+    cert = 'server.crt',
+    key = 'server.key',
 })
+assert(sock, err)
+sock:close()
+os.remove('example.sock')
 ```
