@@ -134,39 +134,19 @@ local function exchange(c, s)
         sctx = assert(context.accept(s, pair[2]:fd()))
         local cep = helpers.new_ep(cctx, 'client', pair[1]:fd())
         local sep = helpers.new_ep(sctx, 'server', pair[2]:fd())
-        local cd, sd
-        for _ = 1, 64 do
-            if not cd then
-                local want
-                cd, failure, want = cctx:handshake()
-                if failure then
-                    break
-                end
-                assert(cd or helpers.WANT[want])
-            end
+        failure = select(2, helpers.handshake_pair(cep, sep))
+        if not failure then
+            -- Process TLS 1.3 NewSessionTicket messages for the client cache.
+            -- The server sent them before the handshake returned, and a
+            -- UNIX-domain write is queued on the peer at once, so they are
+            -- already readable.
             helpers.pump(cep)
-            helpers.pump(sep)
-            if not sd then
-                local want
-                sd, failure, want = sctx:handshake()
-                if failure then
-                    break
-                end
-                assert(sd or helpers.WANT[want])
-            end
-            helpers.pump(sep)
-            helpers.pump(cep)
-            if cd and sd then
-                -- Process TLS 1.3 NewSessionTicket messages for the client cache.
-                local _, rerr, want = cctx:read()
-                assert.is_nil(rerr)
-                assert.equal(want, context.WANT_READ)
-                peer = sctx:get_peer_cert()
-                assert.is_true(sctx:get_verify_result())
-                break
-            end
+            local _, rerr, want = cctx:read()
+            assert.is_nil(rerr)
+            assert.equal(want, context.WANT_READ)
+            peer = sctx:get_peer_cert()
+            assert.is_true(sctx:get_verify_result())
         end
-        assert(failure or (cd and sd), 'handshake did not complete')
     end)
     if cctx then
         assert(cctx:close())

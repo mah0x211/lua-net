@@ -170,8 +170,9 @@ function testcase.sni_switch_rejects_protocol_outside_target_range()
     }) do
         local cep, sep = new_sni_protocol_pair('default', case.target,
                                                case.client)
-        local err = assert.throws(handshake_pair, cep, sep)
-        assert.match(err, 'unsupported protocol')
+        local ok, err = handshake_pair(cep, sep)
+        assert.is_false(ok)
+        assert.match(tostring(err), 'unsupported protocol')
         assert(cep.ctx:close())
         assert(sep.ctx:close())
         cep.sock:close()

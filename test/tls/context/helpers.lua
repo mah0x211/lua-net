@@ -384,16 +384,18 @@ end
 --- waits until that flight is readable on its fd, reads it and runs in turn.
 --- An endpoint that has read only part of a flight sends nothing, so it
 --- keeps the turn and waits for the rest.
+--- A failed handshake is a result: the error of the endpoint that rejected
+--- the peer's flight is returned. An exchange that stops making progress,
+--- a timeout or an unexpected EOF, is a fault of the test and raises.
 --- @param cep table client endpoint
 --- @param sep table server endpoint
 --- @return boolean ok
---- @return string? err
+--- @return any err error of the endpoint whose handshake failed
 local function handshake_pair(cep, sep)
     local deadline = new_deadline(DEADLINE)
 
     --- send the queued ciphertext, waiting while the socket buffer is full
-    --- @return integer? sent
-    --- @return string? err
+    --- @return integer sent
     local function send(ep)
         local sent = 0
         while true do
@@ -405,29 +407,27 @@ local function handshake_pair(cep, sep)
             end
             local done, sec = deadline:is_done()
             if done or not wait.writable(ep.fd, sec) then
-                return nil, ep.name .. ':handshake: timed out'
+                error(ep.name .. ':handshake: timed out', 0)
             end
         end
     end
 
     --- run the endpoint until it finishes or needs the peer's reply
     --- @return integer? sent
-    --- @return string? err
+    --- @return any err error of a failed handshake
     local function advance(ep)
         local sent = 0
         while true do
             local ok, err, want = ep.ctx:handshake()
-            local n, serr = send(ep)
-            if not n then
-                return nil, serr
-            end
-            sent = sent + n
+            sent = sent + send(ep)
             if ok then
                 ep.done = true
                 return sent
+            elseif err then
+                return nil, err
             end
-            assert(want and WANT[want],
-                   ep.name .. ':handshake: ' .. tostring(err))
+            assert(WANT[want],
+                   ep.name .. ':handshake: unexpected want ' .. tostring(want))
             if want == tls_context.WANT_READ then
                 return sent
             end
@@ -435,19 +435,16 @@ local function handshake_pair(cep, sep)
     end
 
     --- wait for the peer's flight and read what has arrived
-    --- @return boolean ok
-    --- @return string? err
     local function receive(ep)
         local done, sec = deadline:is_done()
         if done or not wait.readable(ep.fd, sec) then
-            return false, ep.name .. ':handshake: timed out'
+            error(ep.name .. ':handshake: timed out', 0)
         end
         local _, err, _, eof = ep.bio:fill()
         assert(not err, ep.name .. ':bio:fill: ' .. tostring(err))
         if eof then
-            return false, ep.name .. ':handshake: peer closed'
+            error(ep.name .. ':handshake: peer closed', 0)
         end
-        return true
     end
 
     -- the client sends the first flight
@@ -461,11 +458,7 @@ local function handshake_pair(cep, sep)
             -- the peer still needs the flight this endpoint has sent
             ep, peer = peer, ep
         end
-        local ok
-        ok, err = receive(ep)
-        if not ok then
-            return false, err
-        end
+        receive(ep)
         sent, err = advance(ep)
         if not sent then
             return false, err
