@@ -52,9 +52,37 @@ local function pump(ep)
     assert(not err, ep.name .. ':bio:fill: ' .. tostring(err))
 end
 
+--- Send all the ciphertext queued in the TX buffer, waiting while the socket
+--- buffer is full.
+--- @param ep table
+--- @param deadline time.clock.deadline
+--- @return boolean ok
+--- @return any err
+local function flush(ep, deadline)
+    while true do
+        local _, err, again = ep.bio:drain()
+        assert(not err, ep.name .. ':bio:drain: ' .. tostring(err))
+        if not again then
+            return true
+        end
+        local done, sec = deadline:is_done()
+        if done then
+            return false, 'timed out'
+        end
+        local ok, werr = wait.writable(ep.fd, sec)
+        if not ok then
+            return false, werr or 'timed out'
+        end
+    end
+end
+
 --- Wait for a retryable SSL condition on the endpoint.
---- Pump the memory BIO buffers (the peer is a separate process).
---- The fd-readiness fallback handles endpoints without an attached BIO.
+--- With a BIO, the context only moves ciphertext through its buffers, so
+--- first send what it has queued: WANT_WRITE means the TX buffer is full, and
+--- the peer cannot answer what has not been sent. For WANT_READ, wait until
+--- the peer's ciphertext is readable on the fd and read it; an EOF is kept by
+--- the BIO and surfaces from the next context call.
+--- Without a BIO, wait for the fd to become ready.
 --- @param ep table
 --- @param want integer tls_context.WANT_READ / WANT_WRITE
 --- @param deadline time.clock.deadline
@@ -66,7 +94,27 @@ local function waitio(ep, want, deadline)
         return false, 'timed out'
     end
     if ep.bio then
-        pump(ep)
+        local ok, err = flush(ep, deadline)
+        if not ok or want == tls_context.WANT_WRITE then
+            return ok, err
+        elseif want ~= tls_context.WANT_READ then
+            return false, 'unknown want: ' .. tostring(want)
+        end
+        done, sec = deadline:is_done()
+        if done then
+            return false, 'timed out'
+        end
+        ok, err = wait.readable(ep.fd, sec)
+        if not ok then
+            return false, err or 'timed out'
+        end
+        err = select(2, ep.bio:fill())
+        if err and (err.type == errno.ECONNRESET or err.type == errno.EPIPE) then
+            -- the peer vanished; see pump()
+            ep.dead = true
+        else
+            assert(not err, ep.name .. ':bio:fill: ' .. tostring(err))
+        end
         return true
     end
     if want == tls_context.WANT_READ then
@@ -91,8 +139,14 @@ local function handshake(ep)
         end
         local ok, err, want = ep.ctx:handshake()
         if ok then
-            -- with BIO, flush the final handshake flight to the fd
-            pump(ep)
+            -- with BIO, send the final handshake flight to the fd
+            if ep.bio then
+                local ok2, err2 = flush(ep, deadline)
+                if not ok2 then
+                    return false,
+                           ep.name .. ':handshake:flush: ' .. tostring(err2)
+                end
+            end
             return true
         elseif want and WANT[want] then
             local ok2, err2 = waitio(ep, want, deadline)
@@ -124,7 +178,10 @@ local function transfer_write(ep, proc, payload)
         end
         local n, err, want = ep.ctx:write(payload:sub(sent + 1))
         if n then
-            pump(ep)
+            local ok, err2 = flush(ep, deadline)
+            if not ok then
+                return false, ep.name .. ':write:flush: ' .. tostring(err2)
+            end
             sent = sent + n
         elseif want and WANT[want] then
             local ok, err2 = waitio(ep, want, deadline)
