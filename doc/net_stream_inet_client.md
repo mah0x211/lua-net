@@ -37,7 +37,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.inet.Client](net
         - `capath:string?`: path to a directory containing CA certificates in the hashed format produced by `openssl rehash`. loaded in addition to the default system verify paths. (default is `nil`)
         - `crls:string?`: PEM-encoded certificate revocation lists used to check the server certificate chain. When specified, this string must contain at least one CRL, otherwise client creation fails even if CRLs are available through `cafile` or `capath`. A valid CRL with no revoked certificate entries is accepted. CRLs must be obtained and updated by the caller. When omitted, CRL checking is not enabled. (default is `nil`)
         - `verify_depth:integer?`: maximum depth of the server certificate chain accepted during verification. (default is the OpenSSL default)
-        - `verify_name:boolean?`: verify the subject name of the server certificate. (default is `true`)
+        - `verify_name:boolean?`: verify that the subjectAltName of the server certificate matches `servername`; the subject CN is not consulted. See [Server certificate identity](net_tls.md#server-certificate-identity). (default is `true`)
         - `verify_time:boolean?`: verify the server certificate expiration time. (default is `true`)
         - `verify_cert:boolean?`: verify the server certificate. (default is `true`)
         - `bufcap:integer?`: capacity in bytes of the memory-BIO ring buffers. a value of `0` or below `net.tls.context.encrypted_length(protocol)` falls back to that minimum safe size. (default is `0`)

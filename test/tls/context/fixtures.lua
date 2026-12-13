@@ -299,14 +299,16 @@ commonName = supplied
         end
         local ca_crt = dir .. '/trusted-ca.crt'
         local ca_key = dir .. '/trusted-ca.key'
-        -- Hostname verification matches subjectAltName only, so every server
-        -- certificate carries its name as a DNS SAN; the CN is not consulted.
-        -- openssl x509 -req drops CSR extensions, so the SAN is supplied
-        -- through -extfile.
-        local function sign(name, cn)
+        -- Hostname verification matches subjectAltName only, so server
+        -- certificates carry their name as a DNS SAN; the CN is not
+        -- consulted.  openssl x509 -req drops CSR extensions, so the SAN is
+        -- supplied through -extfile.  cn_only omits the SAN.
+        local function sign(name, cn, cn_only)
             local ext_path = dir .. '/' .. name .. '.ext'
             local ext = assert(io.open(ext_path, 'w'))
-            ext:write('subjectAltName=DNS:', cn, '\n')
+            if not cn_only then
+                ext:write('subjectAltName=DNS:', cn, '\n')
+            end
             ext:close()
             openssl_ok({
                 'req',
@@ -377,8 +379,10 @@ commonName = supplied
             '-addext',
             'subjectAltName=DNS:www.example.com',
         })
-        -- wrongname-server: valid chain but a different CN
+        -- wrongname-server: valid chain but a different name
         sign('wrongname-server', 'other.example.net')
+        -- cnonly-server: valid chain, the name only in the CN and no SAN
+        sign('cnonly-server', 'www.example.com', true)
         -- expired-server: valid chain but notAfter in 2021.  req/x509 cannot
         -- emit past dates, so sign it with openssl ca and explicit dates
         -- (same machinery as the CRL fixture above)
@@ -437,6 +441,7 @@ subjectAltName = DNS:www.example.com
         })
         os.remove(dir .. '/good-server.csr')
         os.remove(dir .. '/wrongname-server.csr')
+        os.remove(dir .. '/cnonly-server.csr')
         os.remove(dir .. '/expired-server.csr')
         os.remove(dir .. '/trusted-ca.srl')
 
