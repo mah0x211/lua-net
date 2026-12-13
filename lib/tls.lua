@@ -219,6 +219,7 @@ function Socket:closew()
 end
 
 --- tls_shutdown
+--- @protected
 --- @return boolean ok
 --- @return any err
 --- @return boolean? timeout
@@ -256,6 +257,7 @@ function Socket:tls_shutdown()
 end
 
 --- tls_close
+--- @protected
 --- @return boolean ok
 --- @return any err
 --- @return boolean? timeout

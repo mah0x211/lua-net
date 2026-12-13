@@ -14,3 +14,27 @@ file descriptors cannot be passed over a TLS connection.
   return its result instead of `EOPNOTSUPP`, such as `nil, err` with
   `EBADF` on a closed socket, `nil, err` with `EOPNOTSUPP` on standard
   Lua 5.1, or `nil, nil, true` when waiting for the lock times out.
+
+```lua
+local unix = require('net.stream.unix')
+local server = assert(unix.server.new('tls.sock', {
+    cert = 'server.crt',
+    key = 'server.key',
+}))
+assert(server:listen())
+local client = assert(unix.client.new('tls.sock', {
+    servername = 'localhost',
+    tlscfg = {
+        cafile = 'ca.crt',
+    },
+}))
+local spare = assert(unix.pair())
+-- the call fails at once; no handshake or I/O takes place
+local len, err = client:sendfd(spare[1]:fd())
+assert(len == nil and tostring(err):find('EOPNOTSUPP'))
+client:close()
+server:close()
+spare[1]:close()
+spare[2]:close()
+os.remove('tls.sock')
+```

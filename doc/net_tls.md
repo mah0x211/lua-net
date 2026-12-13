@@ -24,6 +24,15 @@ policy.
 - The returned value is used as the minimum safe BIO buffer size when the
   memory-BIO transport is enabled.
 
+```lua
+local context = require('net.tls.context')
+-- a record carries at most 16384 bytes of plaintext; the encrypted length
+-- adds the overhead of the protocol
+assert(context.encrypted_length('tlsv1.3') > 16384)
+assert(context.encrypted_length('default') >=
+           context.encrypted_length('tlsv1.3'))
+```
+
 ## Memory BIO buffer size
 
 `context.accept(server, fd, opts)` and `context.connect(client, fd, opts)`

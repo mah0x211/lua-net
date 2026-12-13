@@ -64,3 +64,30 @@ resources until they are released.
 
 Certificate, key, CA-directory, or CA-file contents are not monitored. Call
 `cache:clear()` after changing a file referenced by cached TLS options.
+
+```lua
+local new_cache = require('net.tls.cache')
+local inet = require('net.stream.inet')
+local cache = new_cache({
+    ctx_capacity = 4,
+})
+local function new_server()
+    return assert(inet.server.new('127.0.0.1', 0, {
+        tlscfg = {
+            cert = 'server.crt',
+            key = 'server.key',
+            cache = cache,
+        },
+    }))
+end
+-- servers with the same TLS options share one cached SSL_CTX
+local s1 = new_server()
+local s2 = new_server()
+local nctx, nsessions = cache:size()
+assert(nctx == 1 and nsessions == 0)
+-- after the certificate files change, clear the cache
+assert(cache:clear())
+assert(cache:size() == 0)
+s1:close()
+s2:close()
+```
