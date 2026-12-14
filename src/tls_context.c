@@ -696,10 +696,20 @@ static int encrypted_length_lua(lua_State *L)
     return 1;
 }
 
-static inline size_t get_bio_bufcap(SSL *ssl, lua_Integer bufcap)
+/**
+ * @brief Capacity of each memory-BIO ring: bufcap, or the largest encrypted
+ * record of the connection's protocol range when bufcap is smaller.
+ * @param any_version Size for every protocol version instead. A server
+ * passes it when its sni_callback may switch the connection to a server
+ * with another protocol range after the rings have been allocated.
+ */
+static inline size_t get_bio_bufcap(SSL *ssl, int any_version,
+                                    lua_Integer bufcap)
 {
-    size_t mincap = get_max_encrypted_length(SSL_get_min_proto_version(ssl),
-                                             SSL_get_max_proto_version(ssl));
+    size_t mincap =
+        any_version ? get_max_encrypted_length(0, 0) :
+                      get_max_encrypted_length(SSL_get_min_proto_version(ssl),
+                                               SSL_get_max_proto_version(ssl));
 
     if (bufcap <= 0 || (size_t)bufcap < mincap) {
         return mincap;
@@ -876,7 +886,9 @@ static int accept_lua(lua_State *L)
         errop  = "accept.SSL_new";
         errmsg = "failed to create SSL context";
     } else if (!(ctx->bio = tls_bio_new(
-                     L, fd, get_bio_bufcap(ctx->ssl, opts.bufcap)))) {
+                     L, fd,
+                     get_bio_bufcap(ctx->ssl, lauxh_isref(s->sni_callback_ref),
+                                    opts.bufcap)))) {
         errop  = "accept.tls_bio_new";
         errmsg = "failed to create tls_bio for SSL context";
     } else if (tls_bio_setup(ctx->ssl, ctx->bio) != 0) {
@@ -1115,7 +1127,7 @@ static int connect_lua(lua_State *L)
     // (fill/drain), which is what the non-blocking wrappers and any
     // future io_uring / IO-thread transport build on
     if (!(ctx->bio =
-              tls_bio_new(L, fd, get_bio_bufcap(ctx->ssl, opts.bufcap)))) {
+              tls_bio_new(L, fd, get_bio_bufcap(ctx->ssl, 0, opts.bufcap)))) {
         errop  = "connect.tls_bio_new";
         errmsg = "failed to create tls_bio for SSL context";
     } else if (tls_bio_setup(ctx->ssl, ctx->bio) != 0) {

@@ -29,6 +29,11 @@ accept an optional options table. Both support `opts.bufcap`; if omitted or
 smaller than `context.encrypted_length(protocol)`, the minimum safe size is
 used. A `bufcap` that cannot be allocated is reported as an error.
 
+`accept` with a server that has an `sni_callback` uses
+`context.encrypted_length('tlsv1')`, the largest length for any protocol, as
+the minimum instead: the buffers are allocated before the callback runs, and
+the server it selects may allow another protocol.
+
 For `connect`, the options table also supports `host`, `port`, `servername`,
 `verify_name`, `verify_time`, and `verify_cert`. `host` is a string and `port`
 is a string or an integer in the range 0-65535. They identify the destination
