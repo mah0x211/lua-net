@@ -27,7 +27,7 @@ end
 function testcase.new_client_accepts_complete_option_table()
     local client = assert(tls_client({
         protocol = 'tlsv1.2',
-        cipher = 'default',
+        ciphers = 'default',
         alpn = {
             'h2',
             'http/1.1',
@@ -48,7 +48,7 @@ function testcase.new_client_rejects_wrong_option_types()
             'string',
         },
         {
-            'cipher',
+            'ciphers',
             true,
             'string',
         },
@@ -85,7 +85,7 @@ function testcase.new_client_rejects_wrong_option_types()
             'string, got number',
         },
         {
-            'cipher',
+            'ciphers',
             1,
             'string, got number',
         },

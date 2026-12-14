@@ -29,7 +29,7 @@ function testcase.new_server_accepts_complete_option_table()
         cert = get_server_config().cert,
         key = get_server_config().key,
         protocol = 'tlsv1.2',
-        cipher = 'default',
+        ciphers = 'default',
         alpn = {
             'h2',
             'http/1.1',
@@ -64,7 +64,7 @@ function testcase.new_server_rejects_wrong_option_types()
             'string',
         },
         {
-            'cipher',
+            'ciphers',
             true,
             'string',
         },
@@ -116,7 +116,7 @@ function testcase.new_server_rejects_wrong_option_types()
             'string, got number',
         },
         {
-            'cipher',
+            'ciphers',
             1,
             'string, got number',
         },
@@ -203,7 +203,7 @@ function testcase.new_server_rejects_unknown_protocol_and_cipher()
     local config = get_server_config()
     for _, field in ipairs({
         'protocol',
-        'cipher',
+        'ciphers',
     }) do
         local err = assert.throws(function()
             tls_server({
