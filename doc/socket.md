@@ -1,8 +1,10 @@
 # net.socket
 
-**Internal API:** This native API is intended for internal use by the
-`net` module. Direct use outside `net` is not supported, and its
-behavior is not guaranteed.
+**Internal module:** this native module implements the public classes of
+`net` and is not intended for direct use. It is not covered by backward
+compatibility: its interface may change or be removed in any release. The
+examples are a reference for developing this library. See
+[API stability](README.md#api-stability).
 
 defined in the native [net.socket](../src/socket.c) module.  Each
 constructor returns a `net.socket` userdata. It is the low-level handle
@@ -43,12 +45,66 @@ EOF without progress returns `0` without a retry indication. Other failures
 return `len, err` after partial progress, or `nil, err` when no bytes were sent.
 Retryable results include a numeric count, including `0` without progress.
 
+```lua
+local socket = require('net.socket')
+local server = assert(socket.bind_inet('127.0.0.1', 0, {
+    socktype = 'stream',
+}))
+assert(server:listen())
+local port = server:getsockname():port()
+
+local client, err, again = socket.connect_inet('127.0.0.1', port, {
+    socktype = 'stream',
+})
+assert(client, err)
+if again then
+    -- the connection is in progress: wait until the socket is writable,
+    -- then check the result of the connection
+    assert(client:sendable(1))
+    local soerr = client:error()
+    assert(soerr == nil, soerr)
+end
+assert(server:recvable(1))
+local peer = assert(server:accept())
+
+local file = assert(io.open('data.txt', 'w+'))
+assert(file:write('hello sendfile'))
+assert(file:flush())
+-- send the whole file, resuming after each partial transfer
+local offset, remain = 0, 14
+while remain > 0 do
+    local len
+    len, err, again = client:sendfile(file, remain, offset)
+    assert(len, err)
+    if again then
+        assert(client:sendable(1))
+    end
+    offset, remain = offset + len, remain - len
+end
+file:close()
+os.remove('data.txt')
+
+local received = ''
+while #received < 14 do
+    assert(peer:recvable(1))
+    received = received .. assert(peer:recv())
+end
+assert(received == 'hello sendfile')
+peer:close()
+client:close()
+server:close()
+```
+
 
 ## sock, err = socket.wrap( fd )
 
 wrap an existing socket file descriptor into a `net.socket` userdata.
 `FD_CLOEXEC`, `O_NONBLOCK` and `SO_NOSIGPIPE` (where available) are set
-on the descriptor as a side effect.
+on the descriptor as a side effect; if a later step fails, the flags already
+set are not restored. A descriptor that is not a socket is rejected. The
+userdata takes ownership of `fd` only on success; on failure the caller still
+owns it. The address family and socket type are not restricted; each
+operation reports an error if the socket cannot perform it.
 
 **Parameters**
 
@@ -58,6 +114,25 @@ on the descriptor as a side effect.
 
 - `sock:socket`: `net.socket` userdata.
 - `err:error`: error object.
+
+```lua
+local socket = require('net.socket')
+local socks = assert(socket.pair({
+    socktype = 'stream',
+}))
+-- unwrap releases the descriptor without closing it
+local fd = assert(socks[1]:unwrap())
+-- wrap adopts it again; the new userdata owns fd
+local sock = assert(socket.wrap(fd))
+-- dup creates an independent handle for the same socket
+local copy = assert(sock:dup())
+assert(copy:fd() ~= fd)
+assert(sock:close())
+assert(copy:send('still open') == 10)
+assert(socks[2]:recv() == 'still open')
+copy:close()
+socks[2]:close()
+```
 
 
 ## sock, err = socket.new_inet( opts )
@@ -111,6 +186,24 @@ create a raw `AF_UNIX` socket.
 
 - `sock:socket`: `net.socket` userdata.
 - `err:error`: error object.
+
+```lua
+local socket = require('net.socket')
+local addrinfo = require('net.addrinfo')
+-- the setsockopt keys in opts are applied when the socket is created
+local sock = assert(socket.new_inet({
+    socktype = 'dgram',
+    reuseaddr = true,
+}))
+assert(sock:reuseaddr() == true)
+-- bind and connect take an addrinfo
+local ai = assert(addrinfo.inet('127.0.0.1', 0, {
+    socktype = 'dgram',
+}))
+assert(sock:bind(ai))
+assert(sock:getsockname():port() > 0)
+sock:close()
+```
 
 
 ## sock, err = socket.bind_inet( host, port [, opts] )
@@ -196,6 +289,27 @@ loop).
 `AF_UNIX` counterpart of `connect_inet`.  On a well-formed unix socket
 `connect(2)` returns synchronously so `again` is typically nil.
 
+```lua
+local socket = require('net.socket')
+local server = assert(socket.bind_unix('example.sock', {
+    socktype = 'stream',
+}))
+assert(server:listen())
+local client = assert(socket.connect_unix('example.sock', {
+    socktype = 'stream',
+}))
+assert(server:recvable(1))
+local peer = assert(server:accept())
+assert(client:send('hello') == 5)
+assert(peer:recvable(1))
+assert(peer:recv() == 'hello')
+peer:close()
+client:close()
+server:close()
+-- the socket file is not removed by close
+os.remove('example.sock')
+```
+
 
 ## socks, err = socket.pair( opts )
 
@@ -212,6 +326,20 @@ descriptors are returned with `FD_CLOEXEC` and `O_NONBLOCK` set.
 
 - `socks:table`: two-element array of `net.socket` userdata.
 - `err:error`: error object.
+
+```lua
+local socket = require('net.socket')
+local socks = assert(socket.pair({
+    socktype = 'dgram',
+}))
+-- native calls do not wait: with nothing queued, recv returns again = true
+local data, err, again = socks[2]:recv()
+assert(data == nil and err == nil and again == true)
+assert(socks[1]:send('ping') == 4)
+assert(socks[2]:recv() == 'ping')
+socks[1]:close()
+socks[2]:close()
+```
 
 
 ## ok, err = socket.close( fd [, how] )
@@ -243,18 +371,34 @@ shut down part of a full-duplex connection.
 - `ok:boolean`: `true` on success.
 - `err:error`: error object.
 
+```lua
+local socket = require('net.socket')
+local socks = assert(socket.pair({
+    socktype = 'stream',
+}))
+-- these functions take a bare descriptor, such as one released by unwrap
+local fd = assert(socks[1]:unwrap())
+-- shutting down the write side makes the peer read end of stream
+assert(socket.shutdown(fd, 'wr'))
+assert(socks[2]:recvable(1))
+local data, err = socks[2]:recv()
+assert(data == nil and err == nil)
+assert(socket.close(fd))
+socks[2]:close()
+```
+
 
 ## Native-only handle methods
 
 The following methods belong to `net.socket` userdata, not `net.Socket`.
-For a Lua-class socket, its native handle is `sock.sock`.
+A `net.Socket` keeps its native handle in the protected field `sock`.
 
 | Method | Contract |
 | --- | --- |
 | `copy, err = sock:dup()` | Duplicates the descriptor into a new native userdata with `FD_CLOEXEC` set. Closing one handle does not close the other. |
 | `fd, err = sock:unwrap()` | Runs registered cleanup callbacks and removes the userdata's metatable without closing the descriptor. The caller takes ownership of the returned fd; a previously closed socket returns `-1`. |
-| `handle, err = sock:addgcfn(errfn, fn, ...)` | Registers `fn(...)` for close/GC and returns an opaque string handle. `errfn` is a Lua error handler or `nil`. Callbacks run in reverse registration order. A closed socket returns `nil, err` with `EBADF`. |
-| `removed, err = sock:delgcfn(handle)` | Removes the registered callback identified by `handle`; returns `false` if it is no longer registered. |
+| `handle, err = sock:addgcfn(errfn, fn, ...)` | Registers `fn(...)` for close/GC and returns an opaque string handle (see [GC callback handles](#gc-callback-handles)). `errfn` is a Lua error handler or `nil`. Callbacks run in reverse registration order. A closed socket returns `nil, err` with `EBADF`. |
+| `removed, err = sock:delgcfn(handle)` | Removes the registration that currently matches `handle`; returns `false` if none matches, including after the socket is closed. |
 | `ok, err, timeout = sock:recvable([sec [, except]])` | Polls read readiness; `sec` defaults to `0` (immediate check). `except = true` also checks out-of-band readiness. |
 | `ok, err, timeout = sock:sendable([sec [, except]])` | Polls write readiness with the same timeout and exception arguments. |
 
@@ -266,6 +410,52 @@ The readiness methods return `true` for readiness (including hangup/error
 conditions), `false, nil, true` on timeout, or `false, err` on failure.
 The subsequent I/O call reports the actual I/O error or EOF.
 
+### GC callback handles
+
+`addgcfn` accepts at most 252 extra arguments after `fn`; more raise an
+error, as does an `errfn` that is neither a function nor `nil` or an `fn`
+that is not a function. When `fn` raises an error, `errfn` (if given) is
+used as the error handler of that call; the error is then discarded (or
+reported as described below) and the remaining callbacks still run.
+
+A handle identifies one registration on the socket that issued it. It is an
+opaque string: do not parse it, and do not use it as a permanent unique
+identifier. A handle is valid only while its registration exists. The
+registration ends when `delgcfn` removes it, or when `close`, `unwrap`, or
+garbage collection runs the callbacks.
+
+Once a registration has ended, its handle value may be issued again by a
+later `addgcfn` call, on the same socket or on another one. Values are not
+unique forever. Discard a handle as soon as its registration ends, and do not
+pass it to `delgcfn` afterwards: if the value has been reused, `delgcfn` may
+remove the newer registration. For the same reason, `false` from `delgcfn`
+means only that no registration currently matches the handle; it is not a
+promise that a stale handle keeps returning `false`.
+
+A malformed handle raises an argument error.
+
 GC-callback errors do not escape from close/GC. Diagnostic builds
 (`NET_COVERAGE` or builds without `NDEBUG`) report them to stderr via
 `NET_GCTHREAD_OUTPUT_STDERR`; release builds discard them silently.
+
+```lua
+local socket = require('net.socket')
+local socks = assert(socket.pair({
+    socktype = 'stream',
+}))
+local sock = socks[1]
+local called = {}
+local function record(name)
+    called[#called + 1] = name
+end
+local first = assert(sock:addgcfn(nil, record, 'first'))
+assert(sock:addgcfn(nil, record, 'second'))
+assert(sock:addgcfn(nil, record, 'third'))
+-- remove one registration; discard its handle afterwards
+assert(sock:delgcfn(first) == true)
+first = nil
+-- close runs the remaining callbacks in reverse registration order
+assert(sock:close())
+assert(table.concat(called, ',') == 'third,second')
+socks[2]:close()
+```

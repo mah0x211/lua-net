@@ -10,10 +10,10 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.unix.Client](net
 
 **Parameters**
 
-- `pathname:string`: pathname of unix domain socket.
+- `pathname:string`: pathname of unix domain socket. on Linux, a name starting with a NUL byte is an abstract socket name; see [net.addrinfo](addrinfo.md#ai-err--addrinfounix-pathname--opts-).
 - `opts:table`
-    - `deadline:number`: specify a timeout seconds.
-    - `servername:string?`: server name used for the SNI extension and the certificate identity verification. AF_UNIX has no peer address, so enabling verification requires either this option or `verify_name = false` in `tlscfg`.
+    - `deadline:number?`: timeout in seconds to wait for the connection when it cannot complete immediately. it is passed to `gpoll.wait_writable`; when omitted, the wait has no timeout under the default gpoll provider. the TLS handshake is not included. (default is `nil`)
+    - `servername:string?`: server name used for the SNI extension and the certificate identity verification. a numeric IP literal disables SNI and switches the verification to IP identity matching. the UNIX socket path says nothing about the network identity of the server, so no name is derived from it: enabling verification requires either this option or `verify_name = false` in `tlscfg`. (default is `nil`)
     - `tlscfg:table?`: table that contains the following fields;
         - `protocol:string?`: protocol version that is one of the following strings (default is `default`);
             - `default`: default protocol version. (`TLSv1.2` and `TLSv1.3`)
@@ -56,29 +56,53 @@ to ensure subsequent clients load the new credentials.
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, timeout, ai = unix.client.new('/tmp/example.sock')
+-- a local server to connect to
+local server = assert(unix.server.new('example.sock'))
+assert(server:listen())
+
+local sock, err, timeout = unix.client.new('example.sock')
+assert(sock, err or (timeout and 'timed out'))
+sock:close()
+server:close()
+-- the socket file stays after close
+os.remove('example.sock')
 ```
 
 To present a client certificate while verifying the server certificate:
 
 ```lua
 local unix = require('net.stream.unix')
-local sock = assert(unix.client.new('/tmp/service.sock', {
-    servername = 'service.example.com',
+local server = assert(unix.server.new('service.sock'))
+assert(server:listen())
+
+-- the socket path says nothing about the server identity, so the name to
+-- verify is given with servername
+local sock = assert(unix.client.new('service.sock', {
+    servername = 'localhost',
     tlscfg = {
-        cert = 'client-chain.pem',
-        key = 'client-key.pem',
-        cafile = 'server-ca.pem',
+        cert = 'client.crt',
+        key = 'client.key',
+        cafile = 'ca.crt',
     },
 }))
+sock:close()
+server:close()
+os.remove('service.sock')
 ```
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, timeout, ai = unix.client.new('/tmp/example.sock', {
+local server = assert(unix.server.new('example.sock'))
+assert(server:listen())
+
+local sock, err, timeout = unix.client.new('example.sock', {
     tlscfg = {
         verify_cert = false,
         verify_name = false,
     },
 })
+assert(sock, err or (timeout and 'timed out'))
+sock:close()
+server:close()
+os.remove('example.sock')
 ```

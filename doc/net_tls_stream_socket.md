@@ -6,7 +6,7 @@ defined in [net.tls.stream](../lib/tls/stream.lua) module and inherits from the 
 ## len, err, timeout = sock:sendfile( fd, bytes [, offset] )
 
 send a file over the TLS connection.  The arguments and results are the same
-as [net.stream.Socket:sendfile](net_stream_socket.md#len-err-timeout--socksendfile-fd-bytes--offset):
+as [net.stream.Socket:sendfile](net_stream_socket.md#len-err-timeout--socksendfile-fd-bytes--offset-):
 the TLS version reads the file with `pread(2)` and encrypts the bytes through
 `SSL_write` instead of using the native `sendfile`.
 
@@ -39,3 +39,67 @@ data that differs from the file, or the connection can fail with a TLS error.
 **NOTE:** after a timeout, close the connection or resend the remainder in a
 single call with `sock:sendfile(fd, bytes - len, offset + len)`; see
 [Continuing after a write timeout](net_tls_socket.md#continuing-after-a-write-timeout).
+
+```lua
+local gpoll = require('gpoll')
+local inet = require('net.stream.inet')
+-- an event loop normally drives both ends of a connection. this poller
+-- yields instead of waiting, so that two coroutines can take turns
+local function yield(fd)
+    coroutine.yield()
+    return fd
+end
+gpoll.set_poller({
+    wait_readable = yield,
+    wait_writable = yield,
+})
+
+local server = assert(inet.server.new('127.0.0.1', 0, {
+    tlscfg = {
+        cert = 'server.crt',
+        key = 'server.key',
+    },
+}))
+assert(server:listen())
+local port = server:getsockname():port()
+local file = assert(io.open('data.txt', 'w+'))
+assert(file:write('hello sendfile'))
+assert(file:flush())
+
+local function serve()
+    local peer = assert(server:accept())
+    assert(peer:read() == 'sendf')
+    assert(peer:close())
+end
+
+local function connect()
+    local sock = assert(inet.client.new('127.0.0.1', port, {
+        servername = 'localhost',
+        tlscfg = {
+            cafile = 'ca.crt',
+        },
+    }))
+    -- send 5 bytes from offset 6; they are read from the file and encrypted
+    local len, err, timeout = sock:sendfile(file, 5, 6)
+    assert(len == 5 and err == nil and not timeout, err)
+    assert(sock:close())
+end
+
+-- resume each coroutine in turn until both have finished
+local tasks = {
+    coroutine.create(serve),
+    coroutine.create(connect),
+}
+while #tasks > 0 do
+    for i = #tasks, 1, -1 do
+        assert(coroutine.resume(tasks[i]))
+        if coroutine.status(tasks[i]) == 'dead' then
+            table.remove(tasks, i)
+        end
+    end
+end
+gpoll.set_poller() -- restore the default poller
+file:close()
+os.remove('data.txt')
+server:close()
+```

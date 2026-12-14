@@ -104,7 +104,7 @@ local function new()
 end
 
 --- pair
---- @return net.dgram.unix.Socket[] pair
+--- @return net.dgram.unix.Socket[]? pair
 --- @return any err
 local function pair()
     local sp, err = socket_pair({
@@ -130,8 +130,8 @@ end
 
 --- wrap
 --- @param fd integer
---- @return net.dgram.unix.Socket sock
---- @return string? err
+--- @return net.dgram.unix.Socket? sock
+--- @return any err
 local function wrap(fd)
     local sock, err = socket_wrap(fd)
 

@@ -41,7 +41,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.inet.Server](net
         - `cafile:string?`: path to a PEM file containing trusted CA certificates used to verify client certificates. (default is `nil`)
         - `capath:string?`: path to a directory containing CA certificates in OpenSSL hashed format. (default is `nil`)
         - `crls:string?`: PEM-encoded certificate revocation lists used to check client certificate chains when `verify_mode` is `request` or `require`. When specified, this string must contain at least one CRL, otherwise server creation fails even if CRLs are available through `cafile` or `capath`. A CRL with no revoked certificate entries is accepted. When omitted, CRL checking is not enabled. This option does not change `verify_mode`. (default is `nil`)
-        - `sni_callback:function?`: callback receiving the requested hostname before session resumption and returning a `net.tls.server` userdata. `nil` continues with the default server; an error aborts the handshake. capture additional state with a Lua closure. (default is `nil`)
+        - `sni_callback:function?`: callback receiving the requested hostname before session resumption and returning a [net.tls.server](net_tls_server.md) userdata. `nil` continues with the default server; an error aborts the handshake. capture additional state with a Lua closure. (default is `nil`)
         - `bufcap:integer?`: capacity in bytes of the memory-BIO ring buffers. a value of `0` or below `net.tls.context.encrypted_length(protocol)` falls back to that minimum safe size. when `sni_callback` is set, the minimum is `net.tls.context.encrypted_length('tlsv1')`, the largest for any protocol, because the callback may select a server that allows another protocol after the buffers have been allocated. (default is `0`)
 
 The caller must obtain and update CRLs for all issuers required to verify the
@@ -61,31 +61,39 @@ To require a client certificate and check it against CRLs:
 
 ```lua
 local inet = require('net.stream.inet')
-local file = assert(io.open('client-ca.crl', 'r'))
+local file = assert(io.open('ca.crl', 'r'))
 local crls = file:read('*a')
 file:close()
-local sock = assert(inet.server.new('127.0.0.1', 8443, {
+local sock = assert(inet.server.new('127.0.0.1', 0, {
     tlscfg = {
-        cert = 'server-chain.pem',
-        key = 'server-key.pem',
+        cert = 'server.crt',
+        key = 'server.key',
         verify_mode = 'require',
-        cafile = 'client-ca.pem',
+        cafile = 'ca.crt',
         crls = crls,
     },
 }))
+sock:close()
 ```
 
 ```lua
 local inet = require('net.stream.inet')
-local sock, err = inet.server.new('127.0.0.1', 8080)
+-- port 0 lets the system choose a free port
+local sock, err = inet.server.new('127.0.0.1', 0)
+assert(sock, err)
+assert(sock:listen())
+print('listening on port', sock:getsockname():port())
+sock:close()
 ```
 
 ```lua
 local inet = require('net.stream.inet')
-local sock, err = inet.server.new('127.0.0.1', 8080, {
+local sock, err = inet.server.new('127.0.0.1', 0, {
     tlscfg = {
-        cert = './cert.pem',
-        key = './cert.key',
+        cert = 'server.crt',
+        key = 'server.key',
     },
 })
+assert(sock, err)
+sock:close()
 ```

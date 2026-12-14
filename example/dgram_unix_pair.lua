@@ -4,7 +4,7 @@ local function printf(fmt, ...)
     print(fmt:format(...))
 end
 
-print('create stream socket pair')
+print('create datagram socket pair')
 local s = assert(unix.pair())
 
 local req = 'hello' .. os.time()

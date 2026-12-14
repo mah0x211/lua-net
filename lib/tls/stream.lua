@@ -95,12 +95,12 @@ require('metamodule').new.Socket(Socket, 'net.stream.Socket', 'net.tls.Socket')
 --- @class net.tls.server
 
 --- @class net.tls.stream.Server : net.stream.Server, net.tls.stream.Socket
---- @field tls net.tls.server
+--- @field protected tls net.tls.server
 local Server = {}
 
 --- close
 --- @return boolean ok
---- @return string? err
+--- @return any err
 function Server:close()
     -- dispose io-events
     self:unwait()

@@ -33,6 +33,7 @@ local Client = require('metamodule').new
 local Server = {}
 
 --- new_connection
+--- @protected
 --- @param sock socket
 --- @return net.tls.stream.Socket? sock
 --- @return any err

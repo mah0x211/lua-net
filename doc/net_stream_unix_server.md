@@ -10,7 +10,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.unix.Server](net
 
 **Parameters**
 
-- `pathname:string`: pathname of unix domain socket.
+- `pathname:string`: pathname of unix domain socket. on Linux, a name starting with a NUL byte is an abstract socket name; see [net.addrinfo](addrinfo.md#ai-err--addrinfounix-pathname--opts-).
 - `tlscfg:table?`: table that contains the following fields;
     - `cert:string`: certificate file path. To serve the full certificate chain, use a PEM file containing the leaf certificate followed by intermediate CA certificates (e.g. a `fullchain.pem`).
     - `key:string`: private key file path.
@@ -36,7 +36,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.unix.Server](net
     - `cafile:string?`: path to a PEM file containing trusted CA certificates used to verify client certificates. (default is `nil`)
     - `capath:string?`: path to a directory containing CA certificates in OpenSSL hashed format. (default is `nil`)
     - `crls:string?`: PEM-encoded certificate revocation lists used to check client certificate chains when `verify_mode` is `request` or `require`. When specified, this string must contain at least one CRL, otherwise server creation fails even if CRLs are available through `cafile` or `capath`. A CRL with no revoked certificate entries is accepted. When omitted, CRL checking is not enabled. This option does not change `verify_mode`. (default is `nil`)
-    - `sni_callback:function?`: callback receiving the requested hostname before session resumption and returning a `net.tls.server` userdata. `nil` continues with the default server; an error aborts the handshake. capture additional state with a Lua closure. (default is `nil`)
+    - `sni_callback:function?`: callback receiving the requested hostname before session resumption and returning a [net.tls.server](net_tls_server.md) userdata. `nil` continues with the default server; an error aborts the handshake. capture additional state with a Lua closure. (default is `nil`)
     - `bufcap:integer?`: capacity in bytes of the memory-BIO ring buffers. a value of `0` or below `net.tls.context.encrypted_length(protocol)` falls back to that minimum safe size. when `sni_callback` is set, the minimum is `net.tls.context.encrypted_length('tlsv1')`, the largest for any protocol, because the callback may select a server that allows another protocol after the buffers have been allocated. (default is `0`)
     
 The caller must obtain and update CRLs for all issuers required to verify the
@@ -49,6 +49,11 @@ different `crls` contents use separate cached TLS contexts.
 - `err:error`: error object.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 
+**NOTE:** binding to a filesystem pathname creates a socket file. the file
+is not removed when the server is closed or garbage-collected, and binding
+fails while it exists; remove it yourself (for example with `os.remove`)
+when it is no longer needed. Linux abstract names do not create a file.
+
 
 **e.g.**
 
@@ -56,27 +61,37 @@ To require a client certificate and check it against CRLs:
 
 ```lua
 local unix = require('net.stream.unix')
-local file = assert(io.open('client-ca.crl', 'r'))
+local file = assert(io.open('ca.crl', 'r'))
 local crls = file:read('*a')
 file:close()
-local sock = assert(unix.server.new('/tmp/service.sock', {
-    cert = 'server-chain.pem',
-    key = 'server-key.pem',
+local sock = assert(unix.server.new('service.sock', {
+    cert = 'server.crt',
+    key = 'server.key',
     verify_mode = 'require',
-    cafile = 'client-ca.pem',
+    cafile = 'ca.crt',
     crls = crls,
 }))
+sock:close()
+os.remove('service.sock')
 ```
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, ai = unix.server.new('/tmp/example.sock')
+local sock, err = unix.server.new('example.sock')
+assert(sock, err)
+assert(sock:listen())
+sock:close()
+-- the socket file is not removed by close
+os.remove('example.sock')
 ```
 
 ```lua
 local unix = require('net.stream.unix')
-local sock, err, ai = unix.server.new('/tmp/example.sock', {
-    cert = './cert.pem',
-    key = './cert.key',
+local sock, err = unix.server.new('example.sock', {
+    cert = 'server.crt',
+    key = 'server.key',
 })
+assert(sock, err)
+sock:close()
+os.remove('example.sock')
 ```

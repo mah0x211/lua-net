@@ -32,9 +32,14 @@
  * @brief Callback for optspec_t that handles a single key/value
  * pair in an opts table.
  *
- * Handles a single key/value pair in an opts table. key is the string key, and
- * the value is at stack index -1. the value is consumed(popped) from the stack
- * by the callback, but the key is not.
+ * Handles a single key/value pair in an opts table. On entry the key being
+ * iterated is at stack index -2 and its value at -1. A callback that returns
+ * must leave that key and value at -2 / -1: it does not pop the value, because
+ * optspec_check() pops exactly one value after the callback and passes the
+ * key back to lua_next(). A callback that must keep another value reachable
+ * (for example, a string whose storage it borrows) may place it below the key
+ * and value; that does not move the opts table, which optspec_check() reads
+ * through a fixed positive index.
  *
  * @param L Lua state.
  * @param name Key name.
@@ -54,7 +59,8 @@ typedef int (*optspec_cb)(lua_State *L, const char *name,
 typedef struct {
     // Lua-visible key name in the opts table.
     const char *name;
-    // Consume the value at stack index -1 and update `ctx` accordingly.
+    // Read the value at stack index -1 and update `ctx` accordingly, leaving
+    // the key and value at -2 / -1 (see optspec_cb).
     // Returns 0 on success; a Lua error is raised on any failure.
     optspec_cb callback;
 } optspec_t;
@@ -66,7 +72,9 @@ typedef struct {
  * ignored.  The `ctx` pointer is passed through to every callback.
  *
  * @param L Lua state.
- * @param idx Stack index of the opts value.
+ * @param idx Positive (absolute) stack index of the opts value. It must keep
+ *        referring to the opts value while the table is iterated, so do not
+ *        pass a negative index.
  * @param specs Array describing every accepted key.
  * @param nspecs Number of entries in `specs`.
  * @param ctx Caller-defined pointer passed through to every callback.

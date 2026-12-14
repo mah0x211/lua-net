@@ -9,7 +9,10 @@ send file descriptors along unix domain sockets.
 
 **Parameters**
 
-- `fd:integer`: file descriptor;
+- `fd:integer`: file descriptor to send. it stays owned by the caller:
+  `sendfd()` does not close it, and it must stay open until `sendfd()`
+  returns, including while the call is waiting to retry. the receiver gets
+  its own descriptor that refers to the same open file.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 - `flag, ...:string`: symbolic `MSG_*` names such as `dontwait` or
   `nosignal`.
@@ -45,7 +48,9 @@ receive file descriptors along unix domain sockets.
 - `timeout:boolean`: `true` if the receive deadline expires. `EAGAIN`,
   `EWOULDBLOCK`, and `EINTR` are retried internally.
 
-**NOTE:** all return values will be nil if closed by peer.
+**NOTE:** all return values will be nil if closed by peer. on a
+`SOCK_SEQPACKET` socket, a zero-length record that carries no descriptor is
+reported the same way, so it cannot be told apart from end of stream.
 
 **NOTE:** `recvfd()` consumes and discards the payload bytes of every
 message it processes — a `sendfd()` peer attaches a 1-byte dummy payload to
@@ -55,6 +60,32 @@ data with fd passing on the same socket; such data is silently discarded.
 The control buffer accommodates up to 253 descriptors on Linux and 254 on
 other platforms. Buffer overflow and control-message truncation follow the OS
 behavior; reception of every sent descriptor is not guaranteed.
+
+```lua
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local spare = assert(unix.pair())
+
+-- the sender keeps its own descriptor; the receiver gets a new one
+local _, err = socks[1]:sendfd(spare[1]:fd())
+assert(not err, err)
+
+local fdq, timeout
+fdq, err, timeout = socks[2]:recvfd()
+assert(fdq, err or (timeout and 'timed out' or 'closed'))
+local fd = fdq:get() -- the caller now owns fd
+fdq:close() -- close any descriptors left in the queue
+-- wrapping fd in a socket is one way to use it and close it later
+local sock = assert(unix.wrap(fd))
+assert(sock:send('ping') == 4)
+assert(spare[2]:recv() == 'ping')
+sock:close()
+
+socks[1]:close()
+socks[2]:close()
+spare[1]:close()
+spare[2]:close()
+```
 
 ## fdq, err, timeout = sock:recvfdsync( [flag, ...] )
 

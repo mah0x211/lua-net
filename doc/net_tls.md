@@ -1,8 +1,10 @@
 # Constants and helpers of net.tls.context
 
-**Internal API:** This native API is intended for internal use by the
-`net` module. Direct use outside `net` is not supported, and its
-behavior is not guaranteed.
+**Internal module:** this native module implements the public classes of
+`net` and is not intended for direct use. It is not covered by backward
+compatibility: its interface may change or be removed in any release. The
+examples are a reference for developing this library. See
+[API stability](README.md#api-stability).
 
 [net.tls.context](../src/tls_context.c) module exports the following constants
 and helper.
@@ -21,6 +23,15 @@ policy.
   `tlsv1.3`.
 - The returned value is used as the minimum safe BIO buffer size when the
   memory-BIO transport is enabled.
+
+```lua
+local context = require('net.tls.context')
+-- a record carries at most 16384 bytes of plaintext; the encrypted length
+-- adds the overhead of the protocol
+assert(context.encrypted_length('tlsv1.3') > 16384)
+assert(context.encrypted_length('default') >=
+           context.encrypted_length('tlsv1.3'))
+```
 
 ## Memory BIO buffer size
 
@@ -155,8 +166,23 @@ client certificate; on the client side it is the server certificate.
 
 ### ok, errstr = ctx:get_verify_result()
 
-Returns `true` when the peer certificate chain verified successfully
-(`X509_V_OK`), otherwise `nil` and the verification error message.
+Returns the certificate verification result that OpenSSL stored for this
+connection (`SSL_get_verify_result`): `true` when the stored result is
+`X509_V_OK`, otherwise `nil` and the verification error message. After the
+SSL object has been released (by `ctx:close()` or a completed
+`ctx:shutdown()`), it returns `nil` and an `EINVAL` error object instead.
+
+`true` alone does not prove that the peer was authenticated. The stored
+result is also `X509_V_OK` before the handshake has verified anything, and
+when the peer sent no certificate at all (for example, a server that does
+not request client certificates). Check `ctx:get_peer_cert()` as well when
+you need to know that a certificate was presented and verified.
+
+The stored result is diagnostic and is independent of whether the handshake
+succeeded. With `verify_time = false`, a connection to a peer whose
+certificate has expired or is not yet valid succeeds, but this method still
+returns `nil` and the time error. With `verify_cert = false`, the handshake
+does not fail on verification errors, and this method may report them.
 
 ## Shutdown and close
 

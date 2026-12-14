@@ -29,7 +29,7 @@ local new_errno = require('errno').new
 local Socket = {}
 
 --- sendfd
---- @return integer? len
+--- @return nil len
 --- @return any err
 function Socket:sendfd()
     -- currently, does not support sendfd on tls connection
@@ -38,10 +38,10 @@ function Socket:sendfd()
 end
 
 --- recvfd
---- @return integer? fd
+--- @return nil fdq
 --- @return any err
 function Socket:recvfd()
-    -- currently, does not support recvmsg on tls connection
+    -- currently, does not support recvfd on tls connection
     -- EOPNOTSUPP: Operation not supported on socket
     return nil, new_errno('EOPNOTSUPP')
 end

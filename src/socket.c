@@ -2254,6 +2254,9 @@ static int recvmsg_lua(lua_State *L)
 
     // EOF check: for stream sockets, rv == 0 with no cmsg means the peer
     // closed the connection.  Return all nil to match recv()'s convention.
+    // Without a payload buffer (bufsize == 0) a zero-byte result is also what
+    // a successful cmsg-only receive returns, so EOF cannot be told apart and
+    // the empty message is returned instead.
     if (bufsize > 0 && rv == 0 && data.msg_controllen == 0 &&
         s->socktype != SOCK_DGRAM && s->socktype != SOCK_RAW) {
         return 0;

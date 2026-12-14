@@ -165,6 +165,7 @@ Socket = require('metamodule').new.Socket(Socket, 'net.Socket')
 local Server = {}
 
 --- new_connection
+--- @protected
 --- @param sock socket
 --- @return net.stream.Socket
 --- @return any err
@@ -227,6 +228,7 @@ function Server:accept(with_ai, sec)
 end
 
 --- accepted
+--- @protected
 --- @param sock net.stream.Socket
 --- @param ai addrinfo?
 --- @return net.stream.Socket? csock

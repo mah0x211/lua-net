@@ -57,28 +57,51 @@ to ensure subsequent clients load the new credentials.
 
 ```lua
 local inet = require('net.stream.inet')
-local sock, err, timeout, ai = inet.client.new('127.0.0.1','8080')
+-- a local server to connect to; port 0 lets the system choose a free port
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+local port = server:getsockname():port()
+
+local sock, err, timeout = inet.client.new('127.0.0.1', port)
+assert(sock, err or (timeout and 'timed out'))
+sock:close()
+server:close()
 ```
 
 To present a client certificate while verifying the server certificate:
 
 ```lua
 local inet = require('net.stream.inet')
-local sock = assert(inet.client.new('service.example.com', 443, {
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+local port = server:getsockname():port()
+
+-- the TLS handshake runs on the first I/O or sock:handshake()
+local sock = assert(inet.client.new('127.0.0.1', port, {
+    servername = 'localhost',
     tlscfg = {
-        cert = 'client-chain.pem',
-        key = 'client-key.pem',
-        cafile = 'server-ca.pem',
+        cert = 'client.crt',
+        key = 'client.key',
+        cafile = 'ca.crt',
     },
 }))
+sock:close()
+server:close()
 ```
 
 ```lua
 local inet = require('net.stream.inet')
-local sock, err, timeout, ai = inet.client.new('127.0.0.1','8080', {
+local server = assert(inet.server.new('127.0.0.1', 0))
+assert(server:listen())
+local port = server:getsockname():port()
+
+local sock, err, timeout = inet.client.new('127.0.0.1', port, {
     tlscfg = {
         verify_cert = false,
         verify_name = false,
     },
 })
+assert(sock, err or (timeout and 'timed out'))
+sock:close()
+server:close()
 ```

@@ -219,6 +219,7 @@ function Socket:closew()
 end
 
 --- tls_shutdown
+--- @protected
 --- @return boolean ok
 --- @return any err
 --- @return boolean? timeout
@@ -256,6 +257,7 @@ function Socket:tls_shutdown()
 end
 
 --- tls_close
+--- @protected
 --- @return boolean ok
 --- @return any err
 --- @return boolean? timeout
@@ -315,10 +317,11 @@ function Socket:get_peer_cert()
 end
 
 --- get_verify_result
---- Returns true when the peer certificate chain verified successfully,
---- otherwise nil and the verification error message.
---- @return boolean ok
---- @return string? errmsg
+--- Returns true when the verification result stored by OpenSSL is X509_V_OK,
+--- otherwise nil and the verification error message. true alone does not
+--- prove that the peer presented a certificate; see doc/net_tls.md.
+--- @return boolean? ok
+--- @return any errmsg
 function Socket:get_verify_result()
     return self.tls:get_verify_result()
 end

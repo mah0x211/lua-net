@@ -9,6 +9,15 @@ defined in [net.dgram.unix](../lib/dgram/unix.lua) module and inherits from the 
 
 create an instance of `net.dgram.unix.Socket` from specified socket file descriptor.
 
+`fd` must be a socket descriptor; any other descriptor is rejected with an
+error. `FD_CLOEXEC`, `O_NONBLOCK`, and `SO_NOSIGPIPE` (where available) are
+set on the descriptor; if a later step fails, the flags already set are not
+restored. Ownership of `fd` moves to the returned socket only on success:
+the socket then closes `fd` when it is closed or garbage-collected. On
+failure the caller still owns `fd` and must close it. The address family and
+socket type are not checked here; methods that the descriptor does not
+support return an error when they are called.
+
 **Parameters**
 
 - `fd:integer`: socket file descriptor.
@@ -34,7 +43,11 @@ create a pair of connected sockets
 
 ```lua
 local unix = require('net.dgram.unix')
-local socks, err = unix.pair()
+local socks = assert(unix.pair())
+assert(socks[1]:send('hello'))
+assert(socks[2]:recv() == 'hello')
+socks[1]:close()
+socks[2]:close()
 ```
 
 
@@ -51,7 +64,8 @@ create an instance of `net.dgram.unix.Socket`.
 
 ```lua
 local unix = require('net.dgram.unix')
-local sock, err = unix.new()
+local sock = assert(unix.new())
+sock:close()
 ```
 
 ## Methods
@@ -88,3 +102,35 @@ bind a name to a socket.
 - `err:error`: error object.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 
+```lua
+local unix = require('net.dgram.unix')
+local addrinfo = require('net.addrinfo')
+local server = assert(unix.new())
+assert(server:bind('server.sock'))
+-- a client bound to a pathname can receive replies there
+local client = assert(unix.new())
+assert(client:bind('client.sock'))
+local dest = assert(addrinfo.unix('server.sock', {
+    socktype = 'dgram',
+}))
+assert(client:sendto('hello', dest) == 5)
+local msg, err, timeout, ai = server:recvfrom()
+assert(msg == 'hello' and ai:addr() == 'client.sock', err)
+assert(server:sendto('world', ai) == 5)
+assert(client:recvfrom() == 'world')
+
+-- connect sets the destination of send
+local other = assert(unix.new())
+assert(other:connect('server.sock'))
+assert(other:send('ping') == 4)
+msg, err, timeout, ai = server:recvfrom()
+-- a sender that is not bound has no address
+assert(msg == 'ping' and ai == nil, err)
+
+other:close()
+client:close()
+server:close()
+-- the socket files are not removed by close
+os.remove('server.sock')
+os.remove('client.sock')
+```

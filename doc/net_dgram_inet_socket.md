@@ -7,6 +7,15 @@ defined in [net.dgram.inet](../lib/dgram/inet.lua) module and inherits from the 
 
 create an instance of `net.dgram.inet.Socket` from specified socket file descriptor.
 
+`fd` must be a socket descriptor; any other descriptor is rejected with an
+error. `FD_CLOEXEC`, `O_NONBLOCK`, and `SO_NOSIGPIPE` (where available) are
+set on the descriptor; if a later step fails, the flags already set are not
+restored. Ownership of `fd` moves to the returned socket only on success:
+the socket then closes `fd` when it is closed or garbage-collected. On
+failure the caller still owns `fd` and must close it. The address family and
+socket type are not checked here; methods that the descriptor does not
+support return an error when they are called.
+
 **Parameters**
 
 - `fd:integer`: socket file descriptor.
@@ -15,6 +24,25 @@ create an instance of `net.dgram.inet.Socket` from specified socket file descrip
 
 - `sock:net.dgram.inet.Socket`: instance of `net.dgram.inet.Socket`.
 - `err:error`: error object.
+
+```lua
+local inet = require('net.dgram.inet')
+local unix = require('net.stream.unix')
+local orig = assert(inet.new())
+assert(orig:bind('127.0.0.1', 0))
+-- pass the socket over a unix socket, as to another process
+local socks = assert(unix.pair())
+local _, err = socks[1]:sendfd(orig:fd())
+assert(not err, err)
+local fdq = assert(socks[2]:recvfd())
+-- the socket created by wrap owns the received descriptor
+local sock = assert(inet.wrap(fdq:get()))
+assert(sock:getsockname():port() == orig:getsockname():port())
+sock:close()
+orig:close()
+socks[1]:close()
+socks[2]:close()
+```
 
 
 ## sock, err = inet.new()
@@ -64,8 +92,13 @@ Success returns `true, nil, nil, ai`; failure returns `false, err` or
 
 ```lua
 local inet = require('net.dgram.inet')
-local sock, err = assert(inet.new())
-local ok, err, timeout, ai = sock:connect('127.0.0.1','8080')
+local sock = assert(inet.new())
+-- connecting a datagram socket only sets its default destination;
+-- nothing is sent to the peer
+local ok, err, timeout, ai = sock:connect('127.0.0.1', 8080)
+assert(ok, err or 'timed out')
+assert(ai:addr() == '127.0.0.1' and ai:port() == 8080)
+sock:close()
 ```
 
 
@@ -87,12 +120,21 @@ bind a name to a socket.
 - `err:error`: error object.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 
+`reuseaddr` and `reuseport` are applied to the socket before the name is
+resolved and bound. They stay enabled even if resolution or binding fails.
+Every resolved address is tried in order; on failure, `err` is the error from
+the last attempt.
+
 **e.g.**
 
 ```lua
 local inet = require('net.dgram.inet')
-local sock, err = assert(inet.new())
-local ok, err, ai = sock:bind('127.0.0.1', '8080', { reuseaddr = true })
+local sock = assert(inet.new())
+-- port 0 lets the system choose a free port
+local ok, err = sock:bind('127.0.0.1', 0, { reuseaddr = true })
+assert(ok, err)
+print('bound to port', sock:getsockname():port())
+sock:close()
 ```
 
 

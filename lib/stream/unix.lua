@@ -101,6 +101,7 @@ local Client = require('metamodule').new.Client({}, 'net.stream.unix.Socket')
 local Server = {}
 
 --- new_connection
+--- @protected
 --- @param sock socket
 --- @return net.stream.unix.Socket sock
 --- @return any err
@@ -113,7 +114,7 @@ Server = require('metamodule').new.Server(Server, 'net.stream.Server')
 --- new_client
 --- @param pathname string
 --- @param opts table<string, any>?
---- @return net.stream.unix.Client? sock
+--- @return (net.stream.unix.Client|net.tls.stream.unix.Client)? sock
 --- @return any err
 --- @return boolean? timeout
 --- @return addrinfo? ai
@@ -190,7 +191,7 @@ end
 --- new_server
 --- @param pathname string
 --- @param tlscfg table<string, any>?
---- @return net.stream.unix.Server? server
+--- @return (net.stream.unix.Server|net.tls.stream.unix.Server)? server
 --- @return any err
 --- @return addrinfo? ai
 local function new_server(pathname, tlscfg)

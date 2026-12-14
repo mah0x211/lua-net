@@ -119,18 +119,17 @@ size_t net_cmsg_length(const struct msghdr *msg, const struct cmsghdr *cmh);
  *   - otherwise               -> raw string bytes copied into the cmsg
  *
  * Each cmsg entry is serialized into an exact CMSG_SPACE-sized Lua string,
- * and the strings are concatenated (via `lua_concat`) into a single string
- * whose bytes can be used directly as `msg_control` / `msg_controllen`.
- * Lua string content is aligned to `L_Umaxalign` (>= sizeof(long)), which
- * satisfies `struct cmsghdr` alignment on all supported platforms.
+ * and the strings are concatenated (via `lua_concat`) into a single string.
+ * sendmsg passes the bytes of that string directly as `msg_control` /
+ * `msg_controllen`, so the string must stay on the Lua stack (rooted) until
+ * sendmsg(2) returns; it is released with the rest of the C function's stack.
  *
  * @param L   Lua state.
  * @param idx Absolute Lua stack index of the cmsg table.
- * @return 1 if a control-buffer string was pushed onto L (the caller must
- *         obtain the pointer/length via `lua_tolstring(L, -1, &len)` and pop
- *         the string with `lua_pop(L, 1)` after sendmsg(2) returns), or 0 if
- *         the input table is empty (nothing pushed).  On invalid input this
- *         function raises via `luaL_error` and does not return.
+ * @return 1 if a control-buffer string was pushed onto L (obtain the
+ *         pointer/length via `lua_tolstring(L, -1, &len)`), or 0 if the input
+ *         table is empty (nothing pushed).  On invalid input this function
+ *         raises via `luaL_error` and does not return.
  */
 int net_cmsg_build_buffer(lua_State *L, int idx);
 
@@ -144,9 +143,14 @@ int net_cmsg_build_buffer(lua_State *L, int idx);
  * integer values are used.  The `data` field is special-cased as follows:
  *
  *   - `SCM_RIGHTS`   -> net.scm_rights userdata owning the received fds
- *   - `SCM_TIMESTAMP`-> table `{ sec = <integer>, usec = <integer> }`
+ *   - `SCM_TIMESTAMP`-> table `{ sec = <integer>, usec = <integer> }`, or
+ *                       nil when the payload is shorter than struct timeval
  *   - otherwise      -> string (raw payload)
  *
+ * `msg->msg_control` / `msg_controllen` must describe the control buffer
+ * that recvmsg(2) filled.  Headers are read only within that buffer; parsing
+ * stops at the first header that is incomplete or declares less than its own
+ * size, so the pushed array may be empty.
  * If the msghdr contains no ancillary data, this function pushes nothing
  * and returns 0.
  * The supplied queue must already own every received SCM_RIGHTS descriptor.
@@ -164,7 +168,11 @@ int net_cmsg_push_table(lua_State *L, const struct msghdr *msg, int rightsidx);
 /**
  * @brief Register a new gc callback.  Reads (errfn, fn, args...) from L
  * starting at stack index `argidx` and pushes a "net.socket.gcfn: %p" handle
- * string onto L.
+ * string onto L.  The socket userdata must be at stack index 1.  At most 252
+ * extra arguments are accepted (a C closure holds 255 upvalues, three of
+ * which are used internally); more, or an errfn / fn of the wrong type,
+ * raise a Lua error.  The handle is valid only while the registration exists
+ * and its value may be reused afterwards (see doc/socket.md).
  *
  * The socket's gc thread must already exist (it is allocated at
  * construction time).  If the socket has been closed and the thread
@@ -183,11 +191,13 @@ int net_gcthread_add(lua_State *L, net_socket_t *s, int argidx);
 
 /**
  * @brief Remove a previously registered gc callback identified by its handle
- * string.  Pushes a boolean result onto L (true when removed, false when the
- * handle is well-formed but no longer registered).  Raises via luaL_argerror
- * when the handle string does not match the expected format.
- * If L is the socket's active gc thread, pushes false + EBUSY without
- * removing any callback.
+ * string.  The socket userdata must be at stack index 1.  The checks run in
+ * this order: a closed socket (gc thread already released) pushes false
+ * without inspecting the handle; if L is the socket's active gc thread, pushes
+ * false + EBUSY without removing any callback; a handle string that does not
+ * match the expected format raises via luaL_argerror.  Otherwise pushes true
+ * when a registration matching the handle was removed, or false when none
+ * matches.
  *
  * @param L          Lua state.
  * @param s          The socket userdata whose gc_thread is searched.
@@ -208,7 +218,8 @@ int net_gcthread_del(lua_State *L, net_socket_t *s, int handle_idx);
  * safe to call from close/gc paths where allocating new Lua objects
  * would crash LuaJIT during lua_close finalization.
  *
- * @param L Lua state.
+ * @param L Lua state.  The socket userdata must be at stack index 1; on
+ *          success the stack is left with only that userdata.
  * @param s The socket userdata whose gc thread is drained and released.
  * @return 0 on success, -1 if the gc thread was already released.
  */
@@ -243,6 +254,8 @@ static inline void net_getuservalue(lua_State *L, int idx)
  * @param L   Lua state.
  * @param idx Positive, negative or pseudo-index referring to the userdata.
  * @pre The stack contains the value to set; any Lua value is accepted.
+ * @pre On Lua 5.4 and later the userdata has at least one user value slot,
+ *      as created by lua_newuserdata(); otherwise the value is not stored.
  * @note Pops the value. Allocates a Lua table and may trigger GC.
  */
 static inline void net_setuservalue(lua_State *L, int idx)

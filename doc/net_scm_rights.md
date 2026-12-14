@@ -1,9 +1,5 @@
 # net.scm_rights
 
-**Internal API:** This native API is intended for internal use by the
-`net` module. Direct use outside `net` is not supported, and its
-behavior is not guaranteed.
-
 defined in [src/scm_rights.c](../src/scm_rights.c).
 
 A userdata queue owning file descriptors received by `net.socket:recvfd()`,
@@ -17,11 +13,48 @@ type, including regular files and pipes, not just sockets. Garbage collection
 closes only unclaimed descriptors.
 
 ```lua
-local fdq, err, timeout = sock:recvfd()
-if fdq then
-    local fd = fdq:get() -- caller now owns fd
-    -- use fd, then close it
-    fdq:close() -- close any remaining descriptors
+local unix = require('net.stream.unix')
+local socks = assert(unix.pair())
+local a = assert(unix.pair())
+local b = assert(unix.pair())
+-- send two descriptors in one message
+local _, err = socks[1]:sendmsg('x', nil, {
+    {
+        level = 'socket',
+        type = 'rights',
+        data = {
+            a[1]:fd(),
+            b[1]:fd(),
+        },
+    },
+})
+assert(not err, err)
+local msg = assert(socks[2]:recvmsg(1, 64))
+local fdq = msg.cmsgs[1].data
+assert(fdq:len() == 2)
+
+-- peek borrows the next descriptor; get takes it from the queue
+local fd = fdq:peek()
+assert(fdq:get() == fd and fdq:len() == 1)
+-- the caller owns fd; wrapping it in a socket is one way to use and close it
+local sock = assert(unix.wrap(fd))
+-- close() closes the descriptor still in the queue
+assert(fdq:close() == nil)
+assert(fdq:len() == 0 and fdq:get() == nil)
+
+-- descriptors come out in the order they were sent
+assert(sock:send('ping') == 4)
+assert(a[2]:recv() == 'ping')
+sock:close()
+for _, s in ipairs({
+    socks[1],
+    socks[2],
+    a[1],
+    a[2],
+    b[1],
+    b[2],
+}) do
+    s:close()
 end
 ```
 
