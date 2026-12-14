@@ -68,6 +68,7 @@ jobs:
           - "5.2.:latest"
           - "5.3.:latest"
           - "5.4.:latest"
+          - "5.5.:latest"
           - "lj-v2.1:latest"
         # OpenSSL is built from a pinned release instead of using the
         # image's system library, so an image update cannot change the
