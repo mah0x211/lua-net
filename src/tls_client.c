@@ -139,7 +139,7 @@ static int check_opt_protocol(lua_State *L, const char *name, void *ctx)
 }
 
 /**
- * @brief opts.cipher callback: map string to the TLS_CIPHER_SUITES index.
+ * @brief opts.ciphers callback: map string to the TLS_CIPHER_SUITES index.
  */
 static int check_opt_cipher(lua_State *L, const char *name, void *ctx)
 {
@@ -345,7 +345,7 @@ static int new_lua(lua_State *L)
         {"cert",         check_opt_cert        },
         {"key",          check_opt_key         },
         {"protocol",     check_opt_protocol    },
-        {"cipher",       check_opt_cipher      },
+        {"ciphers",      check_opt_cipher      },
         {"cache",        check_opt_cache       },
         {"verify_depth", check_opt_verify_depth},
         {"cafile",       check_opt_cafile      },

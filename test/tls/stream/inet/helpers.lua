@@ -13,7 +13,7 @@ local function new()
             cert = cert,
             key = key,
             protocol = protocol,
-            cipher = cipher,
+            ciphers = cipher,
             alpn = alpn,
             session_timeout = session_timeout,
             prefer_client_ciphers = prefer_client_ciphers,
@@ -22,7 +22,7 @@ local function new()
     local function new_tls_client(protocol, cipher, alpn)
         return tls_client({
             protocol = protocol,
-            cipher = cipher,
+            ciphers = cipher,
             alpn = alpn,
         })
     end

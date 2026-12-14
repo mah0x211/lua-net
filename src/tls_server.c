@@ -546,7 +546,7 @@ static int check_opt_sess_timeout(lua_State *L, const char *name, void *ctx)
 }
 
 /**
- * @brief opts.cipher callback.
+ * @brief opts.ciphers callback.
  */
 static int check_opt_cipher(lua_State *L, const char *name, void *ctx)
 {
@@ -642,7 +642,7 @@ static int new_lua(lua_State *L)
         {"cert",                  check_opt_cert         },
         {"key",                   check_opt_key          },
         {"protocol",              check_opt_protocol     },
-        {"cipher",                check_opt_cipher       },
+        {"ciphers",               check_opt_cipher       },
         {"session_timeout",       check_opt_sess_timeout },
         {"cache",                 check_opt_cache        },
         {"prefer_client_ciphers", check_opt_prefer_client},
