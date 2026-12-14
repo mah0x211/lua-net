@@ -25,8 +25,27 @@
 #include "pcall.h"
 #include <assert.h>
 #include <lauxlib.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
+
+// Lua 5.5 added a hash seed argument to lua_newstate. The tests do not
+// depend on hashing, so a fixed seed keeps them deterministic.
+#if LUA_VERSION_NUM >= 505
+# define new_state(f, ud) lua_newstate((f), (ud), 0)
+#else
+# define new_state(f, ud) lua_newstate((f), (ud))
+#endif
+
+// Lua 5.5 moved LUAI_MAXSTACK from luaconf.h into ldo.c, where it can still
+// be set at build time. Use the default ldo.c applies when it is not.
+#ifndef LUAI_MAXSTACK
+# if 1000000 < (INT_MAX / 2)
+#  define LUAI_MAXSTACK 1000000
+# else
+#  define LUAI_MAXSTACK (INT_MAX / 2u)
+# endif
+#endif
 
 typedef struct {
     size_t blocks;
@@ -116,7 +135,7 @@ static int nested_lua(lua_State *L)
 static size_t allocation_test(size_t fail_after)
 {
     allocator_t a = {0};
-    lua_State *L  = lua_newstate(allocate, &a);
+    lua_State *L  = new_state(allocate, &a);
     int completed = 0;
     int status;
     size_t allocations;
@@ -171,7 +190,7 @@ static void prime_refs(lua_State *L)
 static size_t stringify_allocation_test(size_t fail_after)
 {
     allocator_t a = {0};
-    lua_State *L  = lua_newstate(allocate, &a);
+    lua_State *L  = new_state(allocate, &a);
     int arg;
     assert(L);
     prime_refs(L);
@@ -230,7 +249,7 @@ static int nested_results_lua(lua_State *L)
 static void result_test(void)
 {
     allocator_t a = {0};
-    lua_State *L  = lua_newstate(allocate, &a);
+    lua_State *L  = new_state(allocate, &a);
     int arg;
     assert(L);
     prime_refs(L);
@@ -289,7 +308,7 @@ static void result_test(void)
 static size_t result_allocation_test(size_t fail_after)
 {
     allocator_t a = {0};
-    lua_State *L  = lua_newstate(allocate, &a);
+    lua_State *L  = new_state(allocate, &a);
     int completed = 0;
     assert(L);
     prime_refs(L);
@@ -322,7 +341,7 @@ static size_t result_allocation_test(size_t fail_after)
 static void result_stack_limit_test(void)
 {
     allocator_t a = {0};
-    lua_State *L  = lua_newstate(allocate, &a);
+    lua_State *L  = new_state(allocate, &a);
     int arg;
     assert(L);
     prime_refs(L);
@@ -350,7 +369,7 @@ static void result_stack_limit_test(void)
 static void setup_allocation_test(int nresults)
 {
     allocator_t a = {0};
-    lua_State *L  = lua_newstate(allocate, &a);
+    lua_State *L  = new_state(allocate, &a);
     int arg;
     assert(L);
     a.allocations = 0;

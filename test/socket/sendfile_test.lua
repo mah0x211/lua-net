@@ -37,10 +37,18 @@ function testcase.sendfile_keeps_temporary_file_alive_during_buffer_allocation()
         end
         collectgarbage('collect')
         collectgarbage('stop')
-        collectgarbage('setpause', 0)
+        -- Lua 5.5 replaced the setpause and setstepmul options with param.
+        local function set_gc_param(name, value)
+            if tonumber(_VERSION:match('%d+%.%d+')) >= 5.5 then
+                collectgarbage('param', name, value)
+            else
+                collectgarbage('set' .. name, value)
+            end
+        end
+        set_gc_param('pause', 0)
         -- The fallback has only one Lua allocation; let that single GC
         -- step finish the isolated state's collection and finalizers.
-        collectgarbage('setstepmul', 1000000)
+        set_gc_param('stepmul', 1000000)
         new_probe()
         local sent, err = socks[1]:sendfile(arm(), 1, 0)
         -- The fallback allocates a Lua staging buffer. Native sendfile

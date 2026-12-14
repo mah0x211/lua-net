@@ -132,6 +132,9 @@ function testcase.sni_error_tostring_failure_aborts_handshake()
 end
 
 function testcase.sni_error_stringifies_scalar_values()
+    -- Lua 5.5 itself replaces a nil error object with the string
+    -- '<no error object>'; earlier versions keep nil, which becomes 'nil'.
+    local _, nil_error = pcall(error, nil, 0)
     for _, protocol in ipairs({
         'tlsv1.2',
         'tlsv1.3',
@@ -139,7 +142,7 @@ function testcase.sni_error_stringifies_scalar_values()
         for _, case in ipairs({
             { '42', 42 },
             { 'false', false },
-            { 'nil', nil },
+            { tostring(nil_error), nil },
         }) do
             local err = exchange(protocol, function()
                 error(case[2], 0)

@@ -190,7 +190,7 @@ local function new()
 
     local function wait_listen(port)
         for _ = 1, 200 do
-            local sock, err, again = socket.connect_inet('127.0.0.1', port, {
+            local sock, _, again = socket.connect_inet('127.0.0.1', port, {
                 socktype = 'stream',
                 protocol = 'tcp',
             })
@@ -205,7 +205,6 @@ local function new()
                     return sock
                 end
             end
-            _ = err
             -- ECONNREFUSED: server not ready yet; back off and retry
             sleep(0.05)
         end

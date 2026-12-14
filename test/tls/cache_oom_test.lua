@@ -38,7 +38,7 @@ end
 -- unreachable (fixed in Lua 5.3.5). A failure there can break the registry
 -- itself, so no library code can stay intact at every allocation point.
 local RUNTIME = jit and jit.version or _VERSION
-local RESIZE_IS_SAFE = RUNTIME == 'Lua 5.3' or RUNTIME == 'Lua 5.4'
+local RESIZE_IS_SAFE = not jit and tonumber(_VERSION:match('%d+%.%d+')) >= 5.3
 
 if RESIZE_IS_SAFE then
     function testcase.cache_survives_allocation_failure_at_every_point()
