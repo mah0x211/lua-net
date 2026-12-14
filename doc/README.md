@@ -21,15 +21,18 @@ by backward compatibility.
   defines them uses them. Applications should not call, read, or assign
   them; they may change or be removed in any release.
 - **Internal modules**: the native modules listed under
-  [Internal modules](#internal-modules). They implement the public classes
-  and are not intended for direct use; they may change or be removed in any
-  release. Their examples are a reference for developing this library.
+  [Internal modules](#internal-modules), and any native module that these
+  documents do not describe, such as `net.tls.client`. They implement the
+  public classes and are not intended for direct use; they may change or be
+  removed in any release. Their examples are a reference for developing
+  this library.
 
 ## Libraries
 
 - [net.addrinfo](addrinfo.md)
 - [net.device](device.md)
 - [net.tls.cache](net_tls_cache.md)
+- [net.tls.server](net_tls_server.md)
 
 ## Classes
 

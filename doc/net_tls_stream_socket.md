@@ -6,7 +6,7 @@ defined in [net.tls.stream](../lib/tls/stream.lua) module and inherits from the 
 ## len, err, timeout = sock:sendfile( fd, bytes [, offset] )
 
 send a file over the TLS connection.  The arguments and results are the same
-as [net.stream.Socket:sendfile](net_stream_socket.md#len-err-timeout--socksendfile-fd-bytes--offset):
+as [net.stream.Socket:sendfile](net_stream_socket.md#len-err-timeout--socksendfile-fd-bytes--offset-):
 the TLS version reads the file with `pread(2)` and encrypts the bytes through
 `SSL_write` instead of using the native `sendfile`.
 
