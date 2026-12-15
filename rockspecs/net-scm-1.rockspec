@@ -18,7 +18,7 @@ dependencies = {
     "gpoll >= 0.8",
     "metamodule >= 0.3.3",
     "lauxhlib >= 0.6.2",
-    "time-clock >= 0.5.3",
+    "time-clock >= 0.6.0",
     "xpcall >= 0.2.0",
 }
 external_dependencies = {
@@ -131,6 +131,7 @@ build = {
                 },
             },
         },
+        ["net.deadline"] = "lib/deadline.lua",
         ["net.unix"] = "lib/unix.lua",
         ["net.stream"] = "lib/stream.lua",
         ["net.stream.unix"] = "lib/stream/unix.lua",

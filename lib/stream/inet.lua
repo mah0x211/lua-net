@@ -30,7 +30,9 @@ local is_table = require('lauxhlib.is').table
 local is_finite = require('lauxhlib.is').finite
 local is_uint = require('lauxhlib.is').uint
 local poll_wait_writable = require('gpoll').wait_writable
-local new_deadline = require('time.clock.deadline').new
+local deadline_pool = require('net.deadline')
+local acquire_deadline = deadline_pool.acquire
+local release_deadline = deadline_pool.release
 local tls_server = require('net.tls.server')
 local tls_client = require('net.tls.client')
 local tls_connect = require('net.tls.context').connect
@@ -60,20 +62,22 @@ local function inet_stream_connect(host, port, sec)
     -- the deadline is one budget for the whole call, shared by every
     -- resolved address rather than a per-address timeout. Name resolution
     -- counts against it but cannot be interrupted. It starts before any
-    -- Socket wrapper exists, so this constructor uses the deadline factory
+    -- Socket wrapper exists, so this constructor uses the deadline pool
     -- directly.
-    local deadline = new_deadline(sec or DEFAULT_CONNECT_TIMEOUT)
+    local deadline = acquire_deadline(sec or DEFAULT_CONNECT_TIMEOUT)
     local addrs, err = getaddrinfo(host, port, {
         socktype = 'stream',
         protocol = 'tcp',
     })
     if err then
+        release_deadline(deadline)
         return nil, err
     end
 
     for _, ai in ipairs(addrs) do
         local done = deadline:is_done()
         if done then
+            release_deadline(deadline)
             return nil, nil, true
         end
 
@@ -84,6 +88,7 @@ local function inet_stream_connect(host, port, sec)
             err = cerr
         elseif not again then
             -- completed synchronously
+            release_deadline(deadline)
             return sock, nil, nil, sock:getpeername()
         else
             -- non-blocking connect in progress; wait for writability within
@@ -91,6 +96,7 @@ local function inet_stream_connect(host, port, sec)
             done, sec = deadline:is_done()
             if done then
                 sock:close()
+                release_deadline(deadline)
                 return nil, nil, true
             end
 
@@ -99,6 +105,7 @@ local function inet_stream_connect(host, port, sec)
             if timeout then
                 -- deadline expired while waiting for writability
                 sock:close()
+                release_deadline(deadline)
                 return nil, nil, true
             elseif cerr then
                 err = cerr
@@ -108,6 +115,7 @@ local function inet_stream_connect(host, port, sec)
                     err = cerr
                 elseif not err then
                     -- connect completed successfully
+                    release_deadline(deadline)
                     return sock, nil, nil, sock:getpeername()
                 end
             end
@@ -118,6 +126,7 @@ local function inet_stream_connect(host, port, sec)
         end
     end
 
+    release_deadline(deadline)
     return nil, err
 end
 

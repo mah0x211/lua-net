@@ -35,25 +35,30 @@ local Socket = {}
 --- @return boolean? timeout
 function Socket:sendfd(fd, ai, ...)
     local sock, sendfd = self.sock, self.sock.sendfd
-    local deadline = self:get_send_deadline()
+    local deadline
 
     while true do
         local len, err, again = sendfd(sock, fd, ai, ...)
 
         if not len then
+            self:release_deadline(deadline)
             return 0, err
         elseif not again then
+            self:release_deadline(deadline)
             return len
         end
 
+        deadline = deadline or self:get_send_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return len, nil, true
         end
 
         -- wait until writable
         local ok, perr, timeout = self:wait_writable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return len, perr, timeout
         end
     end
@@ -77,22 +82,26 @@ end
 --- @return boolean? timeout
 function Socket:recvfd(...)
     local sock, recvfd = self.sock, self.sock.recvfd
-    local deadline = self:get_recv_deadline()
+    local deadline
 
     while true do
         local fdq, err, again = recvfd(sock, ...)
         if not again then
+            self:release_deadline(deadline)
             return fdq, err
         end
 
+        deadline = deadline or self:get_recv_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return nil, nil, true
         end
 
         -- wait until readable
         local ok, perr, timeout = self:wait_readable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return nil, perr, timeout
         end
     end

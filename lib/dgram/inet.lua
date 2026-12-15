@@ -110,6 +110,7 @@ function Socket:connect(host, port)
     local deadline = self:get_send_deadline()
     local addrs, err = getaddrinfo_dgram(host, port)
     if err then
+        self:release_deadline(deadline)
         return false, err
     end
 
@@ -118,13 +119,16 @@ function Socket:connect(host, port)
         local ok, again
         ok, err, again = sock:connect(ai)
         if ok then
+            self:release_deadline(deadline)
             return true, nil, nil, ai
         elseif again then
             local soerr, timeout
             ok, soerr, err, timeout = wait_connected(sock, deadline)
             if ok then
+                self:release_deadline(deadline)
                 return true, nil, nil, ai
             elseif err or timeout then
+                self:release_deadline(deadline)
                 return false, err, timeout
             end
             -- the connection to this address failed; try the next one
@@ -132,6 +136,7 @@ function Socket:connect(host, port)
         end
     end
 
+    self:release_deadline(deadline)
     return false, err
 end
 

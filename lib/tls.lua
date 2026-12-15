@@ -87,7 +87,9 @@ end
 --- @return boolean? eof
 function Socket:bio_fill(sec)
     local deadline = self:new_recv_deadline(sec)
-    return bio_fill(self, deadline)
+    local ok, err, timeout, eof = bio_fill(self, deadline)
+    self:release_deadline(deadline)
+    return ok, err, timeout, eof
 end
 
 --- bio_drain core: same rationale as bio_fill.
@@ -146,7 +148,9 @@ end
 --- @return boolean? timeout
 function Socket:bio_drain(sec)
     local deadline = self:new_send_deadline(sec)
-    return bio_drain(self, deadline)
+    local ok, err, timeout = bio_drain(self, deadline)
+    self:release_deadline(deadline)
+    return ok, err, timeout
 end
 
 --- poll_wait core: caller passes its deadline so bio_drain + bio_fill share
@@ -197,7 +201,9 @@ function Socket:poll_wait(want, sec)
     elseif want == WANT_POLLOUT then
         deadline = self:new_send_deadline(sec)
     end
-    return poll_wait(self, want, deadline)
+    local ok, err, timeout, eof = poll_wait(self, want, deadline)
+    self:release_deadline(deadline)
+    return ok, err, timeout, eof
 end
 
 --- closer
@@ -234,6 +240,7 @@ function Socket:tls_shutdown()
         if not want then
             if not ok then
                 -- shutdown failed
+                self:release_deadline(deadline)
                 return false, err
             end
 
@@ -241,6 +248,7 @@ function Socket:tls_shutdown()
             -- the TX BIO may still hold the final close_notify ciphertext;
             -- drain it to the socket.  draining an empty buffer is a no-op.
             ok, err, timeout = bio_drain(self, deadline)
+            self:release_deadline(deadline)
             if not ok then
                 return false, err, timeout
             end
@@ -250,6 +258,7 @@ function Socket:tls_shutdown()
         local eof
         ok, err, timeout, eof = poll_wait(self, want, deadline)
         if not ok and not eof then
+            self:release_deadline(deadline)
             return false, err, timeout
         end
         -- do shutdown again
@@ -373,7 +382,10 @@ function Socket:handshake()
     if self.handshaked then
         return true
     end
-    return handshake(self, self:get_send_deadline())
+    local deadline = self:get_send_deadline()
+    local ok, err, timeout = handshake(self, deadline)
+    self:release_deadline(deadline)
+    return ok, err, timeout
 end
 
 --- read
@@ -382,22 +394,25 @@ end
 --- @return any err
 --- @return boolean? timeout
 function Socket:read(bufsize)
-    local deadline = self:get_recv_deadline()
+    local deadline
     local ok, err, timeout
 
     -- perform handshake if not yet, sharing the read deadline so
     -- handshake + read together fit within rcvtimeo instead of taking a
     -- fresh sndtimeo budget on top.
     if not self.handshaked then
+        deadline = self:get_recv_deadline()
         ok, err, timeout = handshake(self, deadline)
         if not ok then
+            self:release_deadline(deadline)
             return nil, err, timeout
         end
     end
 
     local sock, read = self.tls, self.tls.read
     while true do
-        if deadline:is_done() then
+        if deadline and deadline:is_done() then
+            self:release_deadline(deadline)
             return nil, nil, true
         end
 
@@ -406,6 +421,7 @@ function Socket:read(bufsize)
         if not want then
             if not str then
                 -- read failed
+                self:release_deadline(deadline)
                 return nil, err
             end
 
@@ -413,12 +429,15 @@ function Socket:read(bufsize)
             -- ciphertext in the TX BIO is not the read's concern: it is
             -- flushed by poll_wait()'s leading drain, the next write or
             -- tls_shutdown().
+            self:release_deadline(deadline)
             return str
         end
 
+        deadline = deadline or self:get_recv_deadline()
         local eof
         ok, err, timeout, eof = poll_wait(self, want, deadline)
         if not ok and not eof then
+            self:release_deadline(deadline)
             return nil, err, timeout
         end
         -- do read again
@@ -458,6 +477,7 @@ function Socket:write(str)
     if not self.handshaked then
         ok, err, timeout = handshake(self, deadline)
         if not ok then
+            self:release_deadline(deadline)
             return 0, err, timeout
         end
     end
@@ -467,12 +487,14 @@ function Socket:write(str)
 
     while true do
         if deadline:is_done() then
+            self:release_deadline(deadline)
             return sent, nil, true
         end
 
         local len, want
         len, err, want = write(sock, str)
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
@@ -482,6 +504,7 @@ function Socket:write(str)
             -- write succeeded
             -- if use BIO, drain the newly encrypted record(s) to fd
             ok, err, timeout = bio_drain(self, deadline)
+            self:release_deadline(deadline)
             if not ok then
                 return sent, err, timeout
             end
@@ -491,6 +514,7 @@ function Socket:write(str)
         local eof
         ok, err, timeout, eof = poll_wait(self, want, deadline)
         if not ok and not eof then
+            self:release_deadline(deadline)
             return sent, err, timeout
         end
 

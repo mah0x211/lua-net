@@ -60,6 +60,7 @@ function Socket:sendfile(fd, bytes, offset)
         local len, want
         len, err, want = sendfile(tls, fd, bytes, offset)
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
@@ -67,20 +68,24 @@ function Socket:sendfile(fd, bytes, offset)
 
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return sent, nil, true
         elseif not want then
             -- drain the newly encrypted record(s) to fd
             ok, err, timeout = self:bio_drain(sec)
             if not ok then
+                self:release_deadline(deadline)
                 return sent, err, timeout
             elseif len == 0 or len == bytes then
                 -- reached end-of-file or sent all requested bytes
+                self:release_deadline(deadline)
                 return sent
             end
         else
             local eof
             ok, err, timeout, eof = self:poll_wait(want, sec)
             if not ok and not eof then
+                self:release_deadline(deadline)
                 return sent, err, timeout
             end
         end
