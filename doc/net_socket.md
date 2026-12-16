@@ -818,10 +818,11 @@ are not part of the public API; see [API stability](README.md#api-stability).
 | `sock:unwait()` | Cancels the waits on the socket's descriptor through `gpoll.unwait`. Does nothing once the socket is closed. |
 | `sec = sock:get_rcvtimeo()` | Returns the receive timeout used for deadlines and read-lock waits: the value set with `rcvtimeo`, or the default of 330 seconds when it is unset or zero. |
 | `sec = sock:get_sndtimeo()` | Returns the send timeout used for deadlines and write-lock waits: the value set with `sndtimeo`, or the default of 960 seconds when it is unset or zero. |
-| `deadline, sec = sock:new_recv_deadline( [sec] )` | Creates a `time.clock.deadline` that expires after `sec` seconds, or after `get_rcvtimeo()` seconds when `sec` is omitted or `nil`, and returns it with the number of seconds used. An explicit `sec` of `0` creates an already-elapsed deadline. The configured timeout is not changed. |
+| `deadline, sec = sock:new_recv_deadline( [sec] )` | Returns a `time.clock.deadline` that expires after `sec` seconds, or after `get_rcvtimeo()` seconds when `sec` is omitted or `nil`, with the number of seconds used. An explicit `sec` of `0` gives an already-elapsed deadline. The configured timeout is not changed. The deadline is taken from a pool shared by every socket; return it with `release_deadline` once it is no longer used. |
 | `deadline, sec = sock:get_recv_deadline()` | Same as `sock:new_recv_deadline()` with no argument. |
 | `deadline, sec = sock:new_send_deadline( [sec] )` | Send counterpart of `new_recv_deadline`, using `get_sndtimeo()` when `sec` is omitted or `nil`. |
 | `deadline, sec = sock:get_send_deadline()` | Same as `sock:new_send_deadline()` with no argument. |
+| `sock:release_deadline( deadline )` | Returns a deadline from `new_recv_deadline`, `new_send_deadline`, `get_recv_deadline` or `get_send_deadline` to the pool for reuse; it must not be used afterwards. `nil` and a deadline that has already been returned are ignored. A deadline that is never returned is reclaimed by the garbage collector. |
 | `sock.sock` | The [net.socket](socket.md) native handle. |
 | `sock.tls`, `sock.tls_bio`, `sock.bufcap` | The TLS state of a TLS socket: its TLS connection context (a TLS server object on a server socket), the memory BIO of that context, and the BIO buffer capacity. |
 

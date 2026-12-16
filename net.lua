@@ -44,8 +44,9 @@ local write_unlock = poll.write_unlock
 --- @field remain fun(time.clock.deadline):number
 --- @field is_done fun(time.clock.deadline):(boolean, number)
 
---- @type fun(duration: number):(time.clock.deadline, number)
-local new_deadline = require('time.clock.deadline').new
+local deadline_pool = require('net.deadline')
+local acquire_deadline = deadline_pool.acquire
+local release_deadline = deadline_pool.release
 local new_errno = require('errno').new
 
 -- define Lua version flag
@@ -385,13 +386,15 @@ function Socket:get_rcvtimeo()
 end
 
 --- new_recv_deadline uses sec or the configured receive timeout when omitted.
+--- The deadline comes from a pool shared by every socket; pass it to
+--- release_deadline once the operation no longer uses it.
 --- @protected
 --- @param sec number?
 --- @return time.clock.deadline deadline
 --- @return number sec
 function Socket:new_recv_deadline(sec)
     sec = sec or self:get_rcvtimeo()
-    return new_deadline(sec), sec
+    return acquire_deadline(sec), sec
 end
 
 --- get_recv_deadline
@@ -428,13 +431,15 @@ function Socket:get_sndtimeo()
 end
 
 --- new_send_deadline uses sec or the configured send timeout when omitted.
+--- The deadline comes from a pool shared by every socket; pass it to
+--- release_deadline once the operation no longer uses it.
 --- @protected
 --- @param sec number?
 --- @return time.clock.deadline deadline
 --- @return number sec
 function Socket:new_send_deadline(sec)
     sec = sec or self:get_sndtimeo()
-    return new_deadline(sec), sec
+    return acquire_deadline(sec), sec
 end
 
 --- get_send_deadline
@@ -443,6 +448,16 @@ end
 --- @return number? sec
 function Socket:get_send_deadline()
     return self:new_send_deadline()
+end
+
+--- release_deadline returns a deadline from new_recv_deadline,
+--- new_send_deadline, get_recv_deadline or get_send_deadline to the pool.
+--- The deadline must not be used afterwards. nil is ignored, so an operation
+--- that never took a deadline can call it unconditionally.
+--- @protected
+--- @param deadline time.clock.deadline?
+function Socket:release_deadline(deadline)
+    release_deadline(deadline)
 end
 
 --- linger
@@ -506,23 +521,27 @@ end
 --- @return boolean? timeout
 function Socket:read(bufsize)
     local sock, read = self.sock, self.sock.read
-    local deadline = self:get_recv_deadline()
+    local deadline
 
     while true do
         local str, err, again = read(sock, bufsize)
 
         if not again then
+            self:release_deadline(deadline)
             return str, err, again
         end
 
+        deadline = deadline or self:get_recv_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return nil, nil, true
         end
 
         -- wait until readable
         local ok, perr, timeout = self:wait_readable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return nil, perr, timeout
         end
     end
@@ -545,23 +564,27 @@ end
 --- @return boolean? timeout
 function Socket:recv(bufsize, ...)
     local sock, recv = self.sock, self.sock.recv
-    local deadline = self:get_recv_deadline()
+    local deadline
 
     while true do
         local str, err, again = recv(sock, bufsize, ...)
 
         if not again then
+            self:release_deadline(deadline)
             return str, err, again
         end
 
+        deadline = deadline or self:get_recv_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return nil, nil, true
         end
 
         -- wait until readable
         local ok, perr, timeout = self:wait_readable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return nil, perr, timeout
         end
     end
@@ -586,23 +609,27 @@ end
 --- @return boolean? timeout
 function Socket:recvmsg(bufsize, cmsgbuf, ...)
     local sock, recvmsg = self.sock, self.sock.recvmsg
-    local deadline = self:get_recv_deadline()
+    local deadline
 
     while true do
         local msg, err, again = recvmsg(sock, bufsize, cmsgbuf, ...)
 
         if not again then
+            self:release_deadline(deadline)
             return msg, err, again
         end
 
+        deadline = deadline or self:get_recv_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return nil, nil, true
         end
 
         -- wait until readable
         local ok, perr, timeout = self:wait_readable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return nil, perr, timeout
         end
     end
@@ -667,30 +694,35 @@ end
 --- @return boolean? timeout
 function Socket:write(str)
     local sock, write = self.sock, self.sock.write
-    local deadline = self:get_send_deadline()
+    local deadline
     local sent = 0
 
     while true do
         local len, err, again = write(sock, str)
 
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
         sent = sent + len
 
         if not again then
+            self:release_deadline(deadline)
             return sent
         end
 
+        deadline = deadline or self:get_send_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return sent, nil, true
         end
 
         -- wait until writable
         local ok, perr, timeout = self:wait_writable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return sent, perr, timeout
         end
 
@@ -715,30 +747,35 @@ end
 --- @return boolean? timeout
 function Socket:send(str, ...)
     local sock, send = self.sock, self.sock.send
-    local deadline = self:get_send_deadline()
+    local deadline
     local sent = 0
 
     while true do
         local len, err, again = send(sock, str, ...)
 
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
         sent = sent + len
 
         if not again then
+            self:release_deadline(deadline)
             return sent
         end
 
+        deadline = deadline or self:get_send_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return sent, nil, true
         end
 
         -- wait until writable
         local ok, perr, timeout = self:wait_writable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return sent, perr, timeout
         end
 
@@ -766,13 +803,14 @@ end
 --- @return boolean? timeout
 function Socket:sendmsg(msg, addr, cmsg, ...)
     local sock, sendmsg = self.sock, self.sock.sendmsg
-    local deadline = self:get_send_deadline()
+    local deadline
     local sent = 0
 
     while true do
         local len, err, again, succeeded = sendmsg(sock, msg, addr, cmsg, ...)
 
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
@@ -784,6 +822,7 @@ function Socket:sendmsg(msg, addr, cmsg, ...)
         end
 
         if not again then
+            self:release_deadline(deadline)
             return sent
         end
 
@@ -792,14 +831,17 @@ function Socket:sendmsg(msg, addr, cmsg, ...)
             cmsg = nil
         end
 
+        deadline = deadline or self:get_send_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return sent, nil, true
         end
 
         -- wait until writable
         local ok, perr, timeout = self:wait_writable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return sent, perr, timeout
         end
     end

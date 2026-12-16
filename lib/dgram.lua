@@ -125,23 +125,27 @@ end
 --- @return addrinfo? ai
 function Socket:recvfrom(...)
     local sock, recvfrom = self.sock, self.sock.recvfrom
-    local deadline = self:get_recv_deadline()
+    local deadline
 
     while true do
         local str, err, again, ai = recvfrom(sock, ...)
 
         if not again then
+            self:release_deadline(deadline)
             return str, err, again, ai
         end
 
+        deadline = deadline or self:get_recv_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return nil, nil, true
         end
 
         -- wait until readable
         local ok, perr, timeout = self:wait_readable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return nil, perr, timeout
         end
     end
@@ -167,30 +171,35 @@ end
 --- @return boolean? timeout
 function Socket:sendto(str, ai, ...)
     local sock, sendto = self.sock, self.sock.sendto
-    local deadline = self:get_send_deadline()
+    local deadline
     local sent = 0
 
     while true do
         local len, err, again = sendto(sock, str, ai, ...)
 
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
         sent = len + sent
 
         if not again then
+            self:release_deadline(deadline)
             return sent
         end
 
+        deadline = deadline or self:get_send_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return sent, nil, true
         end
 
         -- wait until writable
         local ok, perr, timeout = self:wait_writable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return sent, perr, timeout
         end
 

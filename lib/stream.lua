@@ -30,14 +30,11 @@ local is_finite = require('lauxhlib.is').finite
 --- @class net.stream.Socket : net.Socket
 local Socket = {}
 
--- create the accept deadline; nil sec keeps the indefinite wait
-local function new_accept_deadline(self, sec)
-    if sec == nil then
-        return nil
-    elseif not is_finite(sec) then
+-- validate the accept timeout; nil sec keeps the indefinite wait
+local function check_accept_sec(sec)
+    if sec ~= nil and not is_finite(sec) then
         error('sec must be finite number', 3)
     end
-    return self:new_recv_deadline(sec)
 end
 
 --- acceptconn
@@ -112,7 +109,7 @@ end
 --- @return boolean? timeout
 function Socket:sendfile(fd, bytes, offset)
     local sock, sendfile = self.sock, self.sock.sendfile
-    local deadline = self:get_send_deadline()
+    local deadline
     local sent = 0
 
     if offset == nil then
@@ -123,23 +120,28 @@ function Socket:sendfile(fd, bytes, offset)
         local len, err, again = sendfile(sock, fd, bytes, offset)
 
         if not len then
+            self:release_deadline(deadline)
             return sent, err
         end
         -- update a bytes sent
         sent = sent + len
 
         if not again then
+            self:release_deadline(deadline)
             return sent, err
         end
 
+        deadline = deadline or self:get_send_deadline()
         local done, sec = deadline:is_done()
         if done then
+            self:release_deadline(deadline)
             return sent, nil, true
         end
 
         -- wait until writable
         local ok, perr, timeout = self:wait_writable(sec)
         if not ok then
+            self:release_deadline(deadline)
             return sent, perr, timeout
         end
 
@@ -190,11 +192,13 @@ end
 --- @return addrinfo? ai
 function Server:accept(with_ai, sec)
     local sock, accept = self.sock, self.sock.accept
-    local deadline = new_accept_deadline(self, sec)
+    local deadline
+    check_accept_sec(sec)
 
     while true do
         local csock, err, again, ai = accept(sock, with_ai)
         if csock then
+            self:release_deadline(deadline)
             local newsock
             newsock, err = self:new_connection(csock)
             if err then
@@ -202,14 +206,17 @@ function Server:accept(with_ai, sec)
             end
             return self:accepted(newsock, ai)
         elseif not again then
+            self:release_deadline(deadline)
             return nil, err
         end
 
         -- wait until readable
-        if deadline then
+        if sec ~= nil then
+            deadline = deadline or self:new_recv_deadline(sec)
             local done
             done, sec = deadline:is_done()
             if done then
+                self:release_deadline(deadline)
                 return nil, nil, true
             end
         end
@@ -217,11 +224,13 @@ function Server:accept(with_ai, sec)
         local ok, timeout
         ok, err, timeout = self:wait_readable(sec)
         if timeout then
+            self:release_deadline(deadline)
             if deadline then
                 return nil, nil, true
             end
             return nil, errorf('timeout occurred without a deadline')
         elseif not ok then
+            self:release_deadline(deadline)
             return nil, err
         end
     end
@@ -248,21 +257,26 @@ end
 --- @return addrinfo? ai
 function Server:acceptfd(with_ai, sec)
     local sock, acceptfd = self.sock, self.sock.acceptfd
-    local deadline = new_accept_deadline(self, sec)
+    local deadline
+    check_accept_sec(sec)
 
     while true do
         local fd, err, again, ai = acceptfd(sock, with_ai)
         if fd then
+            self:release_deadline(deadline)
             return fd, nil, nil, ai
         elseif not again then
+            self:release_deadline(deadline)
             return nil, err
         end
 
         -- wait until readable
-        if deadline then
+        if sec ~= nil then
+            deadline = deadline or self:new_recv_deadline(sec)
             local done
             done, sec = deadline:is_done()
             if done then
+                self:release_deadline(deadline)
                 return nil, nil, true
             end
         end
@@ -270,11 +284,13 @@ function Server:acceptfd(with_ai, sec)
         local ok, timeout
         ok, err, timeout = self:wait_readable(sec)
         if timeout then
+            self:release_deadline(deadline)
             if deadline then
                 return nil, nil, true
             end
             return nil, errorf('timeout occurred without a deadline')
         elseif not ok then
+            self:release_deadline(deadline)
             return nil, err
         end
     end
