@@ -287,8 +287,6 @@ function testcase.write_drain_error_keeps_sent()
     local s = assert(inet.server.new(host, 0, {
         reuseaddr = true,
         reuseport = true,
-        sndbuf = 2048,
-        rcvbuf = 2048,
         tlscfg = {
             cert = get_server_config().cert,
             key = get_server_config().key,
@@ -303,8 +301,6 @@ function testcase.write_drain_error_keeps_sent()
         run_child(function()
             s:close()
             local c = assert(inet.client.new(host, port, {
-                sndbuf = 2048,
-                rcvbuf = 2048,
                 tlscfg = {
                     verify_name = CLIENT_CONFIG.verify_name,
                     verify_time = CLIENT_CONFIG.verify_time,
