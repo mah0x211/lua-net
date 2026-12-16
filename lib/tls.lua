@@ -336,7 +336,6 @@ function Socket:get_verify_result()
 end
 
 --- handshake_core: run the handshake against a caller-provided deadline
---- (falls back to sndtimeo when called outside of read/write).
 --- @param self net.tls.Socket
 --- @param deadline time.clock.deadline
 --- @return boolean ok
@@ -375,14 +374,19 @@ local function handshake(self, deadline)
 end
 
 --- handshake
+--- A supplied deadline remains owned by the caller. Otherwise use sndtimeo.
+--- @param deadline time.clock.deadline?
 --- @return boolean ok
 --- @return any err
 --- @return boolean? timeout
-function Socket:handshake()
+function Socket:handshake(deadline)
     if self.handshaked then
         return true
+    elseif deadline ~= nil then
+        return handshake(self, deadline)
     end
-    local deadline = self:get_send_deadline()
+
+    deadline = self:get_send_deadline()
     local ok, err, timeout = handshake(self, deadline)
     self:release_deadline(deadline)
     return ok, err, timeout
@@ -543,4 +547,3 @@ function Socket:sendmsg()
 end
 
 require('metamodule').new.Socket(Socket, 'net.Socket')
-

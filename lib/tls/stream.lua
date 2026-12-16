@@ -38,17 +38,18 @@ local Socket = {}
 --- @return any err
 --- @return boolean? timeout
 function Socket:sendfile(fd, bytes, offset)
+    local deadline = self:get_send_deadline()
     local ok, err, timeout
 
-    -- perform handshake if not yet; it is bounded by its own send deadline.
+    -- Share the send deadline between the handshake and the file transfer.
     if not self.handshaked then
-        ok, err, timeout = self:handshake()
+        ok, err, timeout = self:handshake(deadline)
         if not ok then
+            self:release_deadline(deadline)
             return 0, err, timeout
         end
     end
 
-    local deadline = self:get_send_deadline()
     local tls, sendfile = self.tls, self.tls.sendfile
     local sent = 0
 
