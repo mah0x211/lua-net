@@ -257,6 +257,44 @@ function testcase.sendfile_reports_timeout_after_sending_a_record()
     assert.is_true(timeout)
 end
 
+function testcase.sendfile_uses_remaining_handshake_deadline()
+    local file = new_file('AB', 'w+')
+    local c = PAIR.c
+    -- Let the Lua wrapper run its lazy handshake over the negotiated TLS
+    -- context. Expire its deadline as soon as the wrapper finishes it.
+    c.handshaked = false
+    local deadline = {
+        is_done = function()
+            return c.handshaked, 1
+        end,
+    }
+    local get_send_deadline = c.get_send_deadline
+    local release_deadline = c.release_deadline
+    local releases = 0
+    function c:get_send_deadline()
+        if self.handshaked then
+            return get_send_deadline(self)
+        end
+        return deadline
+    end
+    function c:release_deadline(d)
+        if d == deadline then
+            releases = releases + 1
+        else
+            release_deadline(self, d)
+        end
+    end
+
+    local sent, err, timeout = c:sendfile(file, 2, 0)
+    c.get_send_deadline, c.release_deadline = nil, nil
+
+    assert.is_true(c.handshaked)
+    assert.equal(sent, 2)
+    assert.is_nil(err)
+    assert.is_true(timeout)
+    assert.equal(releases, 1)
+end
+
 function testcase.sendfile_reports_handshake_failure()
     local file = new_file('AB', 'w+')
     local csock, ssock = make_loopback_pair()

@@ -544,3 +544,9 @@ end
 
 require('metamodule').new.Socket(Socket, 'net.Socket')
 
+-- Internal operations for TLS stream methods that own their deadline.
+return {
+    bio_drain = bio_drain,
+    handshake = handshake,
+    poll_wait = poll_wait,
+}

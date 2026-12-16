@@ -23,6 +23,11 @@
 -- lua-net
 -- Created by Masatoshi Teruya on 15/11/15.
 --
+local tls_ops = require('net.tls')
+local bio_drain = tls_ops.bio_drain
+local handshake = tls_ops.handshake
+local poll_wait = tls_ops.poll_wait
+
 --- @class net.tls.stream.Socket : net.stream.Socket, net.tls.Socket
 local Socket = {}
 
@@ -38,17 +43,18 @@ local Socket = {}
 --- @return any err
 --- @return boolean? timeout
 function Socket:sendfile(fd, bytes, offset)
+    local deadline = self:get_send_deadline()
     local ok, err, timeout
 
-    -- perform handshake if not yet; it is bounded by its own send deadline.
+    -- Share the send deadline between the handshake and the file transfer.
     if not self.handshaked then
-        ok, err, timeout = self:handshake()
+        ok, err, timeout = handshake(self, deadline)
         if not ok then
+            self:release_deadline(deadline)
             return 0, err, timeout
         end
     end
 
-    local deadline = self:get_send_deadline()
     local tls, sendfile = self.tls, self.tls.sendfile
     local sent = 0
 
@@ -66,13 +72,12 @@ function Socket:sendfile(fd, bytes, offset)
         -- update a bytes sent
         sent = sent + len
 
-        local done, sec = deadline:is_done()
-        if done then
+        if deadline:is_done() then
             self:release_deadline(deadline)
             return sent, nil, true
         elseif not want then
             -- drain the newly encrypted record(s) to fd
-            ok, err, timeout = self:bio_drain(sec)
+            ok, err, timeout = bio_drain(self, deadline)
             if not ok then
                 self:release_deadline(deadline)
                 return sent, err, timeout
@@ -83,7 +88,7 @@ function Socket:sendfile(fd, bytes, offset)
             end
         else
             local eof
-            ok, err, timeout, eof = self:poll_wait(want, sec)
+            ok, err, timeout, eof = poll_wait(self, want, deadline)
             if not ok and not eof then
                 self:release_deadline(deadline)
                 return sent, err, timeout
