@@ -45,6 +45,20 @@
 #endif
 
 #define DEFAULT_RECVSIZE 4096
+
+// recv, recvfrom and read receive a request of up to NET_RECV_STACK_SIZE
+// bytes into a buffer on the C stack, so that the call allocates nothing but
+// its result, not even when it would block.  The buffer lasts only for the
+// call and no call yields, so the coroutines of a thread share one buffer's
+// worth of stack, however many sockets they serve.  A larger request
+// allocates a userdata for the GC to reclaim.  Lower it where Lua runs on a
+// small thread stack.
+#ifndef NET_RECV_STACK_SIZE
+# define NET_RECV_STACK_SIZE (16 * 1024)
+#endif
+#if NET_RECV_STACK_SIZE < 1
+# error "NET_RECV_STACK_SIZE must be positive"
+#endif
 #define NET_SOCKET_GC_MT NET_SOCKET_MT ".gcctx"
 
 static inline void dostring(lua_State *L, const char *s, int argidx, int nres)
@@ -1978,6 +1992,7 @@ static int recv_lua(lua_State *L)
     size_t len       = 0;
     char *buf        = NULL;
     ssize_t rv       = 0;
+    char stackbuf[NET_RECV_STACK_SIZE];
 
     // keep the socket anchored at index 1; dropping it with
     // lua_settop(L, 0) lets a GC cycle in lua_newuserdata below close
@@ -1993,7 +2008,7 @@ static int recv_lua(lua_State *L)
     }
 
     len = (size_t)size;
-    buf = lua_newuserdata(L, len);
+    buf = (len <= sizeof(stackbuf)) ? stackbuf : lua_newuserdata(L, len);
     rv  = recv(s->fd, buf, len, flg);
     switch (rv) {
     case -1:
@@ -2031,6 +2046,7 @@ static int recvfrom_lua(lua_State *L)
     struct sockaddr_storage src = {0};
     ssize_t rv                  = 0;
     char *buf                   = NULL;
+    char stackbuf[NET_RECV_STACK_SIZE];
 
     // invalid length
     if (size <= 0 || (uintmax_t)size > SIZE_MAX) {
@@ -2041,7 +2057,7 @@ static int recvfrom_lua(lua_State *L)
     }
 
     len = (size_t)size;
-    buf = lua_newuserdata(L, len);
+    buf = (len <= sizeof(stackbuf)) ? stackbuf : lua_newuserdata(L, len);
     rv  = recvfrom(s->fd, buf, len, flg, (struct sockaddr *)&src, &slen);
     switch (rv) {
     case -1:
@@ -2353,6 +2369,7 @@ static int read_lua(lua_State *L)
     size_t len       = 0;
     char *buf        = NULL;
     ssize_t rv       = 0;
+    char stackbuf[NET_RECV_STACK_SIZE];
 
     // keep the socket anchored at index 1; see recv_lua
     lua_settop(L, 1);
@@ -2366,7 +2383,7 @@ static int read_lua(lua_State *L)
     }
 
     len = (size_t)size;
-    buf = lua_newuserdata(L, len);
+    buf = (len <= sizeof(stackbuf)) ? stackbuf : lua_newuserdata(L, len);
     rv  = read(s->fd, buf, len);
     switch (rv) {
     // got error
