@@ -8,6 +8,7 @@ local tls_context = require('net.tls.context')
 local tls_cache = require('net.tls.cache')
 local tls_server = require('net.tls.server')
 local DEADLINE = context_helpers.DEADLINE
+local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
 local transfer_write = context_helpers.transfer_write
@@ -63,7 +64,7 @@ function testcase.secure_cipher_suite_selects_ecdhe_aead()
     assert(handshake(ep))
     assert.equal(ep.ctx:get_cipher(), 'ECDHE-RSA-AES128-GCM-SHA256')
     assert(close_ep(ep))
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 
     -- an RSA-key-exchange CBC client is inside HIGH:!aNULL but outside
     -- the ECDHE+AEAD-only policy, so the handshake must fail
@@ -127,7 +128,7 @@ function testcase.accept_s_client_tls13_ciphersuite_allowed()
         for _, s in ipairs(socks) do
             s:close()
         end
-        proc:close()
+        proc:close(PROCESS_CLOSE_SEC)
     end
 end
 
@@ -165,7 +166,7 @@ function testcase.accept_s_client_tls13_ciphersuite_rejected()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end
 
 function testcase.connect_s_server_tls13_ciphersuite_rejected()
@@ -189,7 +190,7 @@ function testcase.connect_s_server_tls13_ciphersuite_rejected()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end
 
 function testcase.new_server_cipher_preference()
@@ -248,7 +249,7 @@ function testcase.new_server_cipher_preference()
         for _, s in ipairs(socks) do
             s:close()
         end
-        proc:close()
+        proc:close(PROCESS_CLOSE_SEC)
         return selected
     end
 
@@ -293,7 +294,7 @@ function testcase.new_server_sni_cipher_preference()
         assert(handshake(ep))
         local cipher = ctx:get_cipher()
         assert(close_ep(ep))
-        assert.equal(assert(proc:close()).exit, 0)
+        assert.equal(assert(proc:close(PROCESS_CLOSE_SEC)).exit, 0)
         return cipher
     end
 

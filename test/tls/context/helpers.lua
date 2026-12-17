@@ -8,6 +8,10 @@ local tls_context = require('net.tls.context')
 
 -- Total I/O deadline per operation (seconds), including WANT retries.
 local DEADLINE = 10
+-- Seconds to wait for an OpenSSL s_client / s_server to exit once its stdin
+-- is closed, before Process:close() sends SIGTERM and then SIGKILL. The
+-- slowest peer exits in about 0.5 s; most exit within a few milliseconds.
+local PROCESS_CLOSE_SEC = 1
 
 -- WANT_READ / WANT_WRITE indicate a retryable SSL condition
 local WANT = {
@@ -540,6 +544,7 @@ end
 
 return {
     DEADLINE = DEADLINE,
+    PROCESS_CLOSE_SEC = PROCESS_CLOSE_SEC,
     WANT = WANT,
     new_ep = new_ep,
     make_loopback_pair = make_loopback_pair,

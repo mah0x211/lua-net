@@ -9,6 +9,7 @@ local tls_context = require('net.tls.context')
 local tls_cache = require('net.tls.cache')
 local tls_server = require('net.tls.server')
 local DEADLINE = context_helpers.DEADLINE
+local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
 local close_ep = context_helpers.close_ep
@@ -62,7 +63,7 @@ local function count_resumed(lsock, server, port, nconns, no_ticket)
             reused = reused + 1
         end
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
     return reused
 end
 
