@@ -32,6 +32,10 @@ if OS == 'Linux' then
         a:close()
         b:close()
     end
+else
+    function testcase.sendmsg_rejects_invalid_credentials_length()
+        print('skipped: SCM_CREDENTIALS exists only on Linux')
+    end
 end
 
 function testcase.sendmsg_cmsg_invalid_arguments()

@@ -128,24 +128,32 @@ function testcase.unix_pathname_too_long()
     end
 end
 
-function testcase.unix_abstract_name_boundaries()
-    if OS ~= 'Linux' then
-        return
-    end
-    -- An abstract name occupies sun_path without a terminator (the kernel
-    -- takes the length from addrlen), so all UNIX_PATH_MAX bytes are usable;
-    -- a filesystem pathname needs room for the NUL the library writes, so
-    -- its maximum is one byte shorter.
-    local abstract = '\0' .. string.rep('x', UNIX_PATH_MAX - 1)
-    local ai, err = addrinfo.unix(abstract, {
-        socktype = 'stream',
-    })
-    assert(ai, err)
-    assert.equal(ai:addr(), abstract)
+-- abstract names are a Linux extension; elsewhere a leading NUL is
+-- rejected, which unix_rejects_leading_nul_without_abstract_namespace checks
+local ABSTRACT_SKIP_REASON = OS ~= 'Linux' and
+                                 'skipped: abstract UNIX socket names exist only on Linux'
 
-    ai, err = addrinfo.unix('\0' .. string.rep('x', UNIX_PATH_MAX))
-    assert.is_nil(ai)
-    assert.equal(err.type, errno.ENAMETOOLONG)
+if ABSTRACT_SKIP_REASON then
+    function testcase.unix_abstract_name_boundaries()
+        print(ABSTRACT_SKIP_REASON)
+    end
+else
+    function testcase.unix_abstract_name_boundaries()
+        -- An abstract name occupies sun_path without a terminator (the
+        -- kernel takes the length from addrlen), so all UNIX_PATH_MAX bytes
+        -- are usable; a filesystem pathname needs room for the NUL the
+        -- library writes, so its maximum is one byte shorter.
+        local abstract = '\0' .. string.rep('x', UNIX_PATH_MAX - 1)
+        local ai, err = addrinfo.unix(abstract, {
+            socktype = 'stream',
+        })
+        assert(ai, err)
+        assert.equal(ai:addr(), abstract)
+
+        ai, err = addrinfo.unix('\0' .. string.rep('x', UNIX_PATH_MAX))
+        assert.is_nil(ai)
+        assert.equal(err.type, errno.ENAMETOOLONG)
+    end
 end
 
 function testcase.unix_pathname_required()
@@ -179,22 +187,26 @@ function testcase.unix_addr_via_getsockname_pathname()
     os.remove(path)
 end
 
-function testcase.unix_addr_via_getsockname_abstract()
-    if OS ~= 'Linux' then
-        return
+if ABSTRACT_SKIP_REASON then
+    function testcase.unix_addr_via_getsockname_abstract()
+        print(ABSTRACT_SKIP_REASON)
     end
-    -- Linux abstract socket: sun_path[0] == '\0' and the name may embed NULs.
-    local name = '\0lua-net-wi07-' .. tostring(os.time())
-    local ai = assert(addrinfo.unix(name, {
-        socktype = 'stream',
-    }))
-    local sock = assert(socket.bind_unix(ai))
-    local got = assert(sock:getsockname())
-    -- ai_addrlen was previously sizeof(sockaddr_un), so the kernel padded
-    -- the abstract name with trailing NULs.  With the fix the round-trip
-    -- returns the exact binary name the caller passed.
-    assert.equal(got:addr(), name)
-    sock:close()
+else
+    function testcase.unix_addr_via_getsockname_abstract()
+        -- Linux abstract socket: sun_path[0] == '\0' and the name may embed
+        -- NULs.
+        local name = '\0lua-net-wi07-' .. tostring(os.time())
+        local ai = assert(addrinfo.unix(name, {
+            socktype = 'stream',
+        }))
+        local sock = assert(socket.bind_unix(ai))
+        local got = assert(sock:getsockname())
+        -- ai_addrlen was previously sizeof(sockaddr_un), so the kernel
+        -- padded the abstract name with trailing NULs.  With the fix the
+        -- round-trip returns the exact binary name the caller passed.
+        assert.equal(got:addr(), name)
+        sock:close()
+    end
 end
 
 function testcase.unix_addr_via_getsockname_unnamed()

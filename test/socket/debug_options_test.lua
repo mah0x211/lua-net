@@ -43,7 +43,23 @@ function testcase.debug()
     assert(error_is(err, errno.EBADF))
 end
 
-if OS ~= 'Linux' then
+--- has_cap_net_admin reports whether this process has CAP_NET_ADMIN in its
+--- effective capability set, which Linux requires to set SO_DEBUG
+--- (socket(7)).
+--- @return boolean
+local function has_cap_net_admin()
+    local f = io.open('/proc/self/status')
+    if not f then
+        return false
+    end
+    local status = f:read('*a')
+    f:close()
+    local caps = tonumber(assert(status:match('CapEff:%s*(%x+)')), 16)
+    -- CAP_NET_ADMIN is capability 12
+    return math.floor(caps / 2 ^ 12) % 2 == 1
+end
+
+if OS ~= 'Linux' or has_cap_net_admin() then
     function testcase.debug_enable()
         local s = assert(socket.new_inet({
             socktype = 'stream',
@@ -66,7 +82,7 @@ if OS ~= 'Linux' then
     end
 else
     function testcase.debug_enable_denied()
-        -- Linux tests run without CAP_NET_ADMIN.
+        -- this Linux process lacks CAP_NET_ADMIN
         local s = assert(socket.new_inet({
             socktype = 'stream',
             protocol = 'tcp',

@@ -238,4 +238,9 @@ if OS == 'Linux' then
             b:close()
         end)
     end
+else
+    function testcase.recvmsg_rights_queue_preserves_other_control_messages()
+        print('skipped: needs timestamps for UNIX datagrams, which only ' ..
+                  'Linux supplies')
+    end
 end

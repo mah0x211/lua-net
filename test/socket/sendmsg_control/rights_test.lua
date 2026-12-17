@@ -223,6 +223,12 @@ elseif OS == 'Linux' then
         a:close()
         b:close()
     end
+else
+    function testcase.sendmsg_cmsg_nil_payload()
+        print(('skipped: the outcome of rights without payload depends on ' ..
+                  'the OS and is known only for Linux and macOS, not %s'):format(
+                  OS))
+    end
 end
 
 if OS == 'Linux' then
@@ -312,5 +318,11 @@ elseif OS == 'Darwin' then
         f:close()
         a:close()
         b:close()
+    end
+else
+    function testcase.sendmsg_cmsg_multiple_rights_entries()
+        print(('skipped: the outcome of several rights entries depends on ' ..
+                  'the OS and is known only for Linux and macOS, not %s'):format(
+                  OS))
     end
 end

@@ -7,76 +7,99 @@ local socket = require('net.socket')
 local error_is = require('error').is
 local newstate = require('newstate')
 
-function testcase.sendfile_keeps_temporary_file_alive_during_buffer_allocation()
-    local L = assert(newstate.new())
-    assert(L:loadstring([[
-        local socket = require('net.socket')
-        local socks = assert(socket.pair({socktype = 'stream'}))
-        local weak = setmetatable({}, {__mode = 'v'})
-        local observed = false
-        local file_alive = false
-        local function observe()
-            observed = true
-            file_alive = io.type(weak[1]) == 'file'
-        end
-        local function new_probe()
-            if newproxy then
-                local probe = newproxy(true)
-                getmetatable(probe).__gc = observe
-                return probe
+local uname = assert(io.popen('uname -s'))
+local OS = assert(uname:read('*l'))
+assert(uname:close())
+
+-- src/socket.c builds a native sendfile(2) on these systems and the
+-- staging-buffer fallback only elsewhere
+local NATIVE_SENDFILE = {
+    Linux = true,
+    Darwin = true,
+    FreeBSD = true,
+    DragonFly = true,
+    NetBSD = true,
+    OpenBSD = true,
+}
+
+if NATIVE_SENDFILE[OS] then
+    function testcase.sendfile_keeps_temporary_file_alive_during_buffer_allocation()
+        print(('skipped: %s uses the native sendfile(2), so the ' ..
+                  'staging-buffer fallback this test exercises is not built'):format(
+                  OS))
+    end
+else
+    function testcase.sendfile_keeps_temporary_file_alive_during_buffer_allocation()
+        local L = assert(newstate.new())
+        assert(L:loadstring([[
+            local socket = require('net.socket')
+            local socks = assert(socket.pair({socktype = 'stream'}))
+            local weak = setmetatable({}, {__mode = 'v'})
+            local observed = false
+            local file_alive = false
+            local function observe()
+                observed = true
+                file_alive = io.type(weak[1]) == 'file'
             end
-            return setmetatable({}, {__gc = observe})
-        end
-        local function arm()
-            local file = assert(io.tmpfile())
-            assert(file:write('x'))
-            assert(file:flush())
-            weak[1] = file
+            local function new_probe()
+                if newproxy then
+                    local probe = newproxy(true)
+                    getmetatable(probe).__gc = observe
+                    return probe
+                end
+                return setmetatable({}, {__gc = observe})
+            end
+            local function arm()
+                local file = assert(io.tmpfile())
+                assert(file:write('x'))
+                assert(file:flush())
+                weak[1] = file
+                collectgarbage('restart')
+                return file
+            end
+            collectgarbage('collect')
+            collectgarbage('stop')
+            -- Lua 5.5 replaced the setpause and setstepmul options with param.
+            local function set_gc_param(name, value)
+                if tonumber(_VERSION:match('%d+%.%d+')) >= 5.5 then
+                    collectgarbage('param', name, value)
+                else
+                    collectgarbage('set' .. name, value)
+                end
+            end
+            set_gc_param('pause', 0)
+            -- The fallback has only one Lua allocation; let that single GC
+            -- step finish the isolated state's collection and finalizers.
+            set_gc_param('stepmul', 1000000)
+            new_probe()
+            local sent, err = socks[1]:sendfile(arm(), 1, 0)
+            -- The fallback allocates a Lua staging buffer, which runs the GC.
+            -- Snapshot before collectgarbage('stop'): entering that C call can
+            -- run finalizers after sendfile has released its arguments.
+            local observed_during_send = observed
+            local alive_during_send = file_alive
+            collectgarbage('stop')
+            local file = weak[1]
+            if file and io.type(file) == 'file' then
+                file:close()
+            end
+            local data
+            if sent == 1 then
+                data = socks[2]:recv(1)
+            end
+            socks[1]:close()
+            socks[2]:close()
             collectgarbage('restart')
-            return file
-        end
-        collectgarbage('collect')
-        collectgarbage('stop')
-        -- Lua 5.5 replaced the setpause and setstepmul options with param.
-        local function set_gc_param(name, value)
-            if tonumber(_VERSION:match('%d+%.%d+')) >= 5.5 then
-                collectgarbage('param', name, value)
-            else
-                collectgarbage('set' .. name, value)
-            end
-        end
-        set_gc_param('pause', 0)
-        -- The fallback has only one Lua allocation; let that single GC
-        -- step finish the isolated state's collection and finalizers.
-        set_gc_param('stepmul', 1000000)
-        new_probe()
-        local sent, err = socks[1]:sendfile(arm(), 1, 0)
-        -- The fallback allocates a Lua staging buffer. Native sendfile
-        -- paths need not run GC, so only check the observation if it ran.
-        -- Snapshot before collectgarbage('stop'): entering that C call can
-        -- run finalizers after sendfile has released its arguments.
-        local observed_during_send = observed
-        local alive_during_send = file_alive
-        collectgarbage('stop')
-        local file = weak[1]
-        if file and io.type(file) == 'file' then
-            file:close()
-        end
-        local data
-        if sent == 1 then
-            data = socks[2]:recv(1)
-        end
-        socks[1]:close()
-        socks[2]:close()
-        collectgarbage('restart')
-        assert(sent == 1, tostring(err))
-        assert(data == 'x')
-        assert(not observed_during_send or alive_during_send)
-        return true
-    ]]))
-    local ok, result = L:run()
-    assert(ok, result)
-    assert.is_true(result)
+            assert(sent == 1, tostring(err))
+            assert(data == 'x')
+            assert(observed_during_send, 'the GC did not run during sendfile')
+            assert(alive_during_send)
+            return true
+        ]]))
+        local ok, result = L:run()
+        assert(ok, result)
+        assert.is_true(result)
+    end
 end
 
 -- receive everything the socket currently holds, concatenated

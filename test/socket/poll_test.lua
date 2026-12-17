@@ -126,9 +126,13 @@ function testcase.sendable_recvable_on_closed_socket()
 end
 
 local HIGH_FD_TARGET = 1030
+-- descriptors are numbered below the limit, and a pair may straddle the
+-- target (one below it, one at it), after which the next pair needs the
+-- two numbers above the target
+local HIGH_FD_LIMIT = HIGH_FD_TARGET + 3
 local limit = assert(rlimit('nofile'))
 
-if limit.cur == -1 or limit.cur >= HIGH_FD_TARGET + 2 then
+if limit.cur == -1 or limit.cur >= HIGH_FD_LIMIT then
     function testcase.sendable_recvable_supports_high_fd_values()
         -- Both tested descriptors must exceed the historical fd_set limit.
         -- Keep every acquired socket until verification, and release all of
@@ -171,6 +175,8 @@ if limit.cur == -1 or limit.cur >= HIGH_FD_TARGET + 2 then
         assert(ok, err)
     end
 else
-    io.stderr:write('skip: sendable_recvable_supports_high_fd_values ' ..
-                        'requires RLIMIT_NOFILE >= 1032\n')
+    function testcase.sendable_recvable_supports_high_fd_values()
+        print(('skipped: requires RLIMIT_NOFILE >= %d, but it is %d'):format(
+                  HIGH_FD_LIMIT, limit.cur))
+    end
 end

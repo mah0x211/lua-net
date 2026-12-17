@@ -67,8 +67,7 @@ function testcase.client_new_failover_across_resolved_addrs()
     -- address instead of giving up with the first ECONNREFUSED.
     --
     -- The order in which the resolver returns the families depends on
-    -- /etc/hosts, so listen on an address from the other family. Both
-    -- loopback families must be available for this failover test.
+    -- /etc/hosts, so listen on an address from the other family.
     local addrinfo = require('net.addrinfo')
     local addrs = assert(addrinfo.getaddrinfo('localhost', 0, {
         socktype = 'stream',
@@ -82,7 +81,11 @@ function testcase.client_new_failover_across_resolved_addrs()
             break
         end
     end
-    assert(listen_addr, 'localhost must resolve to both IPv4 and IPv6')
+    if not listen_addr then
+        print('skipped: localhost resolves to one address family only, ' ..
+                  'so there is no second address to fail over to')
+        return
+    end
 
     local s = assert(inet.server.new(listen_addr, 0, {
         reuseaddr = true,

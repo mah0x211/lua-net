@@ -280,6 +280,11 @@ elseif OS == 'Darwin' then
         assert.is_nil(s)
         assert(error_is(err, errno.EINVAL))
     end
+else
+    function testcase.new_inet_negative_buffer_options()
+        print(('skipped: the kernel response to negative buffer sizes is ' ..
+                  'known only for Linux and macOS, not %s'):format(OS))
+    end
 end
 
 if OS == 'Linux' or OS == 'Darwin' then
@@ -313,5 +318,8 @@ if OS == 'Linux' or OS == 'Darwin' then
         assert(error_is(err, errno.EINVAL))
     end
 else
-    print('SKIP negative constructor option tests (unverified OS: ' .. OS .. ')')
+    function testcase.new_inet_negative_tcp_keepalive_options()
+        print(('skipped: the kernel response to negative TCP keepalive ' ..
+                  'options is known only for Linux and macOS, not %s'):format(OS))
+    end
 end
