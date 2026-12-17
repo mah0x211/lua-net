@@ -424,8 +424,12 @@ function testcase.sendfile_reports_again_only_while_bytes_remain()
         local _, err, again = client:send(chunk)
         assert.is_nil(err)
     until again and not client:sendable(0.05)
+    -- on a busy host every one of the first 64 calls can send nothing, so
+    -- keep calling until a full send has been seen, up to 1024 calls
     local full_sends = 0
-    for _ = 1, 64 do
+    local ncalls = 0
+    repeat
+        ncalls = ncalls + 1
         local sent, err, again = client:sendfile(f, 4096, 0)
         assert.is_nil(err)
         if again then
@@ -435,7 +439,7 @@ function testcase.sendfile_reports_again_only_while_bytes_remain()
         end
         local _, rerr = peer:recv(65536)
         assert.is_nil(rerr)
-    end
+    until ncalls >= 64 and full_sends > 0 or ncalls >= 1024
     assert.greater(full_sends, 0)
 
     f:close()

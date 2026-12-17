@@ -249,9 +249,15 @@ end
 
 function testcase.sendfile_reports_timeout_after_sending_a_record()
     local file = new_file('AB', 'w+')
-    -- the deadline expires while the first record is being sent
-    assert(PAIR.c:sndtimeo(1e-6))
-    local sent, err, timeout = PAIR.c:sendfile(file, 2, 0)
+    -- Hand sendfile a deadline that has already expired, so it is found
+    -- expired right after the first record whatever the host speed; a short
+    -- sndtimeo could outlast that record on a fast host.
+    local c = PAIR.c
+    function c:get_send_deadline()
+        return self:new_send_deadline(0)
+    end
+    local sent, err, timeout = c:sendfile(file, 2, 0)
+    c.get_send_deadline = nil
     assert.equal(sent, 2)
     assert.is_nil(err)
     assert.is_true(timeout)

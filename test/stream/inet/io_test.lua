@@ -148,16 +148,13 @@ function testcase.sendfile_eof()
     f:close()
     local fd = assert(io.open(TESTFILE, 'r'))
 
-    local gettime = require('time.clock').gettime
-    local t0 = gettime()
     local sent, err, timeout = c:sendfile(fd, 2048, 0)
-    local elapsed = gettime() - t0
-
     assert.equal(sent, 1024)
     assert.is_nil(err)
+    -- a zero-progress retry loop can only end at the deadline, which
+    -- reports a timeout; measuring the elapsed time instead would also
+    -- fail on a host too slow to finish within the margin
     assert.is_nil(timeout)
-    -- a busy loop until the deadline would take ~1s (sndtimeo)
-    assert.less(elapsed, 0.9)
 
     -- TCP may split the payload across reads. Keep the peer open until all
     -- bytes have arrived, independently of how the kernel segments them.
