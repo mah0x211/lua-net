@@ -3,6 +3,7 @@ runreport = true
 deletestats = false
 modules = {
     net = "net.lua",
+    ['net.deadline'] = "lib/deadline.lua",
     ['net.unix'] = "lib/unix.lua",
     ['net.stream'] = "lib/stream.lua",
     ['net.stream.inet'] = "lib/stream/inet.lua",
