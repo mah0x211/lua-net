@@ -7,7 +7,9 @@ local wait = require('io.wait')
 local tls_context = require('net.tls.context')
 local tls_cache = require('net.tls.cache')
 local tls_server = require('net.tls.server')
+local new_deadline = require('time.clock.deadline').new
 local DEADLINE = context_helpers.DEADLINE
+local readline = context_helpers.readline
 local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
@@ -239,7 +241,10 @@ function testcase.new_server_cipher_preference()
 
         -- s_client -brief prints the negotiated suite on stderr.
         local selected
-        for line in proc.stderr:lines() do
+        local deadline = new_deadline(DEADLINE)
+        for line in function()
+            return readline(proc, proc.stderr, deadline)
+        end do
             selected = line:match('^Ciphersuite:%s+(%S+)')
             if selected then
                 break

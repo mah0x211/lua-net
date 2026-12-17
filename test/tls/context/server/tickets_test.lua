@@ -8,7 +8,9 @@ local sleep = require('testcase.timer').sleep
 local tls_context = require('net.tls.context')
 local tls_cache = require('net.tls.cache')
 local tls_server = require('net.tls.server')
+local new_deadline = require('time.clock.deadline').new
 local DEADLINE = context_helpers.DEADLINE
+local readline = context_helpers.readline
 local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
@@ -58,7 +60,10 @@ local function count_resumed(lsock, server, port, nconns, no_ticket)
     -- thus ending the iteration below
     assert(proc.stdin:write('Q\n'))
     local reused = 0
-    for line in proc.stdout:lines() do
+    local deadline = new_deadline(DEADLINE)
+    for line in function()
+        return readline(proc, proc.stdout, deadline)
+    end do
         if line:match('^Reused,') then
             reused = reused + 1
         end

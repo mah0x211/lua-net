@@ -323,24 +323,31 @@ local function close_ep(ep)
     end
 end
 
+--- Read one line of an OpenSSL process' output within the remaining time of
+--- deadline. Unlike stream:lines(), a timeout is not mistaken for the end of
+--- the output: it closes the process and raises an error.
+--- @param proc exec.process
+--- @param stream io.reader proc.stdout or proc.stderr
+--- @param deadline time.clock.deadline shared by every read of one operation
+--- @return string? line nil at the end of the output
+local function readline(proc, stream, deadline)
+    local done, sec = deadline:is_done()
+    if done then
+        proc:close(0)
+        error('OpenSSL output timed out')
+    end
+    stream:set_timeout(sec)
+    local line, err, timeout = stream:readline()
+    if err or timeout then
+        proc:close(0)
+        error(err or 'OpenSSL output timed out')
+    end
+    return line
+end
+
 -- s_client -reconnect does not wait for TLS 1.3 post-handshake tickets.
 -- Use a session file and exchange application data before shutting down.
 local function new_ticket_connection(trace_path)
-    local function readline(proc, stream, deadline)
-        local done, sec = deadline:is_done()
-        if done then
-            proc:close(0)
-            error('OpenSSL output timed out')
-        end
-        stream:set_timeout(sec)
-        local line, err, timeout = stream:readline()
-        if err or timeout then
-            proc:close(0)
-            error(err or 'OpenSSL output timed out')
-        end
-        return line
-    end
-
     return function(lsock, server, protocol, session, resume, client_opts)
         local args = {
             's_client',
@@ -554,5 +561,6 @@ return {
     transfer_write = transfer_write,
     transfer_read = transfer_read,
     close_ep = close_ep,
+    readline = readline,
     new_ticket_connection = new_ticket_connection,
 }
