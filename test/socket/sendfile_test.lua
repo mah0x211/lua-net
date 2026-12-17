@@ -249,9 +249,12 @@ function testcase.sendfile_rejects_negative_size_and_offset()
 end
 
 function testcase.sendfile_clamps_to_file()
-    -- A request beyond EOF transfers only the bytes left in the file.
+    -- A request beyond EOF transfers only the bytes left in the file. The
+    -- file is kept far below the default socket buffer on Linux and macOS,
+    -- so one call can send all of it; a larger file would depend on the
+    -- buffer size the host allows.
     local f = assert(io.tmpfile())
-    local data = string.rep('x', 100 * 1024)
+    local data = string.rep('x', 1024)
     assert(f:write(data))
     assert(f:flush())
 
@@ -259,7 +262,6 @@ function testcase.sendfile_clamps_to_file()
         socktype = 'stream',
     }))
     local a, b = socks[1], socks[2]
-    assert(a:sndbuf(1024 * 1024))
     local sent, err = a:sendfile(f, #data * 2, 0)
     assert.is_nil(err)
     assert.equal(sent, #data)

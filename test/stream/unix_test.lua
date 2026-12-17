@@ -167,7 +167,7 @@ function testcase.sendfile_recv()
     local f = assert(io.open(TESTFILE, 'w+'))
     assert(f:write('hello'))
     assert(f:flush())
-    assert(c:sendfile(f, f:seek('end')))
+    assert.equal(c:sendfile(f, f:seek('end')), 5)
     assert.equal(assert(peer:recv()), 'hello')
 end
 
