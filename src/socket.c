@@ -1772,8 +1772,13 @@ static int sendfile_lua(lua_State *L)
         lua_pushinteger(L, len);
         return 1;
     } else if (errno == EAGAIN || errno == EINTR) {
-        // again
         lua_pushinteger(L, len);
+        // a non-blocking sendfile() can fail with EAGAIN after it has sent
+        // every requested byte; report "again" only while bytes remain,
+        // otherwise the caller retries with nothing left to send
+        if ((size_t)len == size) {
+            return 1;
+        }
         lua_pushnil(L);
         lua_pushboolean(L, 1);
         return 3;
@@ -1826,8 +1831,11 @@ static int sendfile_lua(lua_State *L)
         }
         return 1;
     } else if (errno == EAGAIN || errno == EINTR) {
-        // again
         lua_pushinteger(L, nbytes);
+        // as on macOS, EAGAIN can follow a transfer of every requested byte
+        if ((size_t)nbytes == len) {
+            return 1;
+        }
         lua_pushnil(L);
         lua_pushboolean(L, 1);
         return 3;

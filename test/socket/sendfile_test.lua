@@ -371,3 +371,52 @@ function testcase.sendfile_stream_pair()
     a:close()
     b:close()
 end
+
+function testcase.sendfile_reports_again_only_while_bytes_remain()
+    -- macOS and the BSDs can fail sendfile(2) with EAGAIN after it has sent
+    -- every requested byte. "again" must still mean that bytes remain,
+    -- or a caller that retries the remainder asks for zero bytes.
+    local opts = {
+        socktype = 'stream',
+        protocol = 'tcp',
+    }
+    local server = assert(socket.bind_inet('127.0.0.1', 0, opts))
+    assert(server:listen())
+    local port = assert(server:getsockname()):port()
+    local client = assert(socket.connect_inet('127.0.0.1', port, opts))
+    assert(client:sendable(1))
+    assert(server:recvable(1))
+    local peer = assert(server:accept())
+    local f = assert(io.tmpfile())
+    assert(f:write(string.rep('f', 4096)))
+    assert(f:flush())
+
+    -- fill the connection until it stays unwritable, then drain the peer
+    -- after each call: macOS then sends the whole request in some calls
+    -- while the buffer is nearly full, and those are the calls that fail
+    -- with EAGAIN
+    assert(client:sndbuf(4096))
+    local chunk = string.rep('x', 4096)
+    repeat
+        local _, err, again = client:send(chunk)
+        assert.is_nil(err)
+    until again and not client:sendable(0.05)
+    local full_sends = 0
+    for _ = 1, 64 do
+        local sent, err, again = client:sendfile(f, 4096, 0)
+        assert.is_nil(err)
+        if again then
+            assert.less(sent, 4096)
+        elseif sent == 4096 then
+            full_sends = full_sends + 1
+        end
+        local _, rerr = peer:recv(65536)
+        assert.is_nil(rerr)
+    end
+    assert.greater(full_sends, 0)
+
+    f:close()
+    peer:close()
+    client:close()
+    server:close()
+end
