@@ -308,12 +308,13 @@ function testcase.client_ticket_cache_retains_session_after_lua_error()
     local mtname = 'net.tls.ssl_session'
     local session_mt = assert(registry[mtname])
     registry[mtname] = nil
-    local ok = pcall(function()
+    -- restore the metatable before any failure is reported
+    local ok, err = pcall(function()
         assert(transfer_read(ep, proc, 'A'))
     end)
     registry[mtname] = session_mt
 
-    assert.is_true(ok)
+    assert(ok, err)
     assert.equal(select(2, cache:size()), 0)
 
     -- A failed cache write must not interrupt TLS reads. Retry once the
