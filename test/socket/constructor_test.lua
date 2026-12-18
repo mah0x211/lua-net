@@ -320,3 +320,23 @@ function testcase.pair_socketpair_failure()
     assert.is_nil(s)
     assert(err)
 end
+
+function testcase.bind_inet_reports_a_resolver_returning_unexpected_values()
+    -- the constructors resolve a host and port through
+    -- net.addrinfo.getaddrinfo, which must return an address, or nil and an
+    -- error; anything else is reported instead of being used
+    local addrinfo = require('net.addrinfo')
+    local getaddrinfo = addrinfo.getaddrinfo
+    addrinfo.getaddrinfo = function()
+        return nil, nil, nil
+    end
+    local ok, s, err = pcall(socket.bind_inet, '127.0.0.1', 0, {
+        socktype = 'dgram',
+    })
+    addrinfo.getaddrinfo = getaddrinfo
+    assert(ok, s)
+    assert.is_nil(s)
+    assert.match(tostring(err),
+                 'socket.bind_inet: unexpected return value from getaddrinfo',
+                 false)
+end

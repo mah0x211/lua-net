@@ -333,3 +333,48 @@ function testcase.mcastleavesrc_on_closed_socket()
     assert.is_false(ok)
     assert.equal(err.type, errno.EBADF)
 end
+
+function testcase.mcastjoinsrc_and_mcastleavesrc_reject_a_too_long_ifname()
+    -- a name that does not fit in IFNAMSIZ is rejected before any lookup,
+    -- for both the IPv4 and the protocol-independent request
+    local ifname = string.rep('x', 40)
+    for _, v in ipairs({
+        {
+            new = socket.new_inet,
+            grp = assert(addrinfo.inet('239.0.0.1', 5353, {
+                socktype = 'dgram',
+                protocol = 'udp',
+            })),
+            src = assert(addrinfo.inet('127.0.0.1', 0, {
+                socktype = 'dgram',
+                protocol = 'udp',
+            })),
+        },
+        {
+            new = socket.new_inet6,
+            grp = assert(addrinfo.inet6('ff02::1', 5353, {
+                socktype = 'dgram',
+                protocol = 'udp',
+            })),
+            src = assert(addrinfo.inet6('::1', 0, {
+                socktype = 'dgram',
+                protocol = 'udp',
+            })),
+        },
+    }) do
+        local d = assert(v.new({
+            socktype = 'dgram',
+            protocol = 'udp',
+        }))
+        for _, method in ipairs({
+            'mcastjoinsrc',
+            'mcastleavesrc',
+        }) do
+            local ok, err = d[method](d, v.grp, v.src, ifname)
+            assert.is_false(ok)
+            assert.equal(err.type, errno.EINVAL)
+            assert.equal(err.op, method)
+        end
+        d:close()
+    end
+end
