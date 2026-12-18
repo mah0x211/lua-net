@@ -1,8 +1,10 @@
 local support = require('test.tls.stream.inet.helpers').new()
 local testcase = require('testcase')
 local fork = require('testcase.fork')
+local sleep = require('testcase.timer').sleep
 local run_child = require('test.fork_helpers')
 local assert = require('assert')
+local error_is = require('error').is
 local errno = require('errno')
 local socket = require('net.socket')
 local inet = require('net.stream.inet')
@@ -279,4 +281,86 @@ function testcase.close_bio_idempotent()
     assert(c:close())
     assert(c:close())
     s:close()
+end
+
+--- new_bio_peer returns a TLS client on one end of a socket pair, and the
+--- other end. No TLS exchange takes place.
+--- @return net.tls.stream.inet.Client peer
+--- @return socket other
+local function new_bio_peer()
+    local socks = assert(socket.pair({
+        socktype = 'stream',
+    }))
+    local client = assert(new_tls_client())
+    local ctx =
+        assert(tls_context.connect(client, socks[1]:fd(), CLIENT_CONFIG))
+    return tls_inet.Client(socks[1], ctx), socks[2]
+end
+
+function testcase.bio_fill_and_drain_time_out_when_the_deadline_has_expired()
+    local peer, other = new_bio_peer()
+    for _, method in ipairs({
+        'bio_fill',
+        'bio_drain',
+    }) do
+        local ok, err, timeout = peer[method](peer, 0)
+        assert.is_false(ok)
+        assert.is_nil(err)
+        assert.is_true(timeout, method)
+    end
+    peer:close()
+    other:close()
+end
+
+function testcase.bio_fill_and_drain_time_out_when_the_deadline_expires_in_a_call()
+    -- the BIO call itself outlasts the deadline, so the check that follows
+    -- an EAGAIN reports the timeout without waiting on the socket
+    local peer, other = new_bio_peer()
+    local bio = peer.tls_bio
+    local function slow_again()
+        sleep(0.02)
+        return nil, nil, true
+    end
+    peer.tls_bio = {
+        fill = slow_again,
+        drain = slow_again,
+    }
+    local function unexpected_wait()
+        error('waited after the deadline had expired')
+    end
+    peer.wait_readable = unexpected_wait
+    peer.wait_writable = unexpected_wait
+    for _, method in ipairs({
+        'bio_fill',
+        'bio_drain',
+    }) do
+        local ok, err, timeout = peer[method](peer, 0.01)
+        assert.is_false(ok)
+        assert.is_nil(err)
+        assert.is_true(timeout, method)
+    end
+    peer.tls_bio = bio
+    peer:close()
+    other:close()
+end
+
+function testcase.bio_fill_does_nothing_once_the_bio_is_released()
+    -- tls_close releases the BIO, and close may run again afterwards
+    local peer, other = new_bio_peer()
+    local bio = peer.tls_bio
+    peer.tls_bio = nil
+    assert.is_true(peer:bio_fill(1))
+    peer.tls_bio = bio
+    peer:close()
+    other:close()
+end
+
+function testcase.poll_wait_rejects_an_unknown_want_type()
+    local peer, other = new_bio_peer()
+    local ok, err = peer:poll_wait(99, 1)
+    assert.is_false(ok)
+    assert(error_is(err, errno.EINVAL), err)
+    assert.match(tostring(err), 'unknown want type "99"', false)
+    peer:close()
+    other:close()
 end
