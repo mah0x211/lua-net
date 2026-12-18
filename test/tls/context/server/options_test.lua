@@ -249,3 +249,12 @@ function testcase.new_rejects_nul_paths()
     end
 
 end
+
+function testcase.server_new_reports_a_missing_certificate_file()
+    local server, err = tls_server({
+        cert = get_server_config().cert .. '.missing',
+        key = get_server_config().key,
+    })
+    assert.is_nil(server)
+    assert.match(tostring(err), 'use_certificate_chain_file', false)
+end

@@ -478,3 +478,83 @@ function testcase.bio_finalizer_leaves_an_open_context_intact()
     sp[1]:close()
     sp[2]:close()
 end
+
+function testcase.bio_consume_and_commit_reject_more_than_the_buffer_holds()
+    -- in range for the integer type but beyond the pending data or the
+    -- free space of the ring
+    local csock, ssock = make_loopback_pair()
+    local client = assert(new_tls_client())
+    local ctx = assert(tls_context.connect(client, csock:fd(), {
+        verify_name = false,
+        verify_cert = false,
+    }))
+    local bio = assert(ctx:get_bio())
+    -- no TLS record has been written yet, so nothing can be consumed
+    local cerr = assert.throws(function()
+        bio:consume(1)
+    end)
+    assert.match(cerr, 'consume(1): out of range', true)
+    local _, space_len = bio:space()
+    local merr = assert.throws(function()
+        bio:commit(space_len + 1)
+    end)
+    assert.match(merr, string.format('commit(%d): out of range', space_len + 1),
+                 true)
+
+    ctx:close()
+    csock:close()
+    ssock:close()
+end
+
+function testcase.bio_fill_reports_enobufs_when_the_rxbuf_is_full()
+    local sp = assert(socket.pair({
+        socktype = 'stream',
+    }))
+    local csock, ssock = sp[1], sp[2]
+    local client = assert(new_tls_client())
+    local ctx = assert(tls_context.connect(client, csock:fd(), {
+        verify_name = false,
+        verify_cert = false,
+        bufcap = 1,
+    }))
+    local bio = assert(ctx:get_bio())
+    local _, space_len = bio:space()
+    local payload = string.rep('X', space_len + 100)
+    assert(ssock:sndbuf(#payload))
+    assert(csock:rcvbuf(#payload))
+    assert.equal(ssock:write(payload), #payload)
+    assert.equal(bio:fill(), space_len)
+
+    local n, err = bio:fill()
+    assert.is_nil(n)
+    assert.equal(err.type, errno.ENOBUFS)
+    assert.equal(err.op, 'fill')
+
+    ctx:close()
+    csock:close()
+    ssock:close()
+end
+
+function testcase.bio_fill_keeps_reporting_eof_once_reached()
+    local sp = assert(socket.pair({
+        socktype = 'stream',
+    }))
+    local csock, ssock = sp[1], sp[2]
+    local client = assert(new_tls_client())
+    local ctx = assert(tls_context.connect(client, csock:fd(), {
+        verify_name = false,
+        verify_cert = false,
+    }))
+    local bio = assert(ctx:get_bio())
+    ssock:close()
+    for _ = 1, 2 do
+        local n, err, again, eof = bio:fill()
+        assert.is_nil(err)
+        assert.is_nil(again)
+        assert.is_true(eof)
+        assert.is_nil(n)
+    end
+
+    ctx:close()
+    csock:close()
+end
