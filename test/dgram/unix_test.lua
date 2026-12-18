@@ -3,6 +3,7 @@ local assert = require('assert')
 local errno = require('errno')
 local socket = require('net.socket')
 local unix = require('net.dgram.unix')
+local call_at_fd_limit = require('test.socket_helpers').call_at_fd_limit
 
 local PATHNAME
 
@@ -125,4 +126,21 @@ function testcase.wrap()
     assert.equal(wrapped_fd, fd)
     assert.is_false(closed)
     assert.equal(close_err.type, errno.EBADF)
+end
+
+function testcase.new_reports_an_error_when_no_descriptor_is_available()
+    local s, err = call_at_fd_limit(unix.new)
+    assert.is_nil(s)
+    assert.equal(err.type, errno.EMFILE)
+end
+
+function testcase.wrap_reports_an_error_for_a_closed_descriptor()
+    local raw = assert(socket.new_unix({
+        socktype = 'dgram',
+    }))
+    local fd = raw:fd()
+    raw:close()
+    local s, err = unix.wrap(fd)
+    assert.is_nil(s)
+    assert.equal(err.type, errno.EBADF)
 end

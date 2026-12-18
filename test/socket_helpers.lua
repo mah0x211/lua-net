@@ -116,7 +116,38 @@ local function new_refusing_port()
     end
 end
 
+--- call_at_fd_limit calls fn while this process cannot open another
+--- descriptor, and returns what fn returns. socket() takes the lowest free
+--- number, so every number below a fresh probe socket is in use; lowering
+--- the soft limit to the probe's number makes the next open fail with
+--- EMFILE. The collector is stopped so that no finalizer frees a lower
+--- number meanwhile. The limit and the collector are restored even if fn
+--- raises an error.
+--- @param fn function
+--- @return any ...
+local function call_at_fd_limit(fn)
+    local rlimit = require('testcase.rlimit')
+    collectgarbage('collect')
+    collectgarbage('stop')
+    local saved = assert(rlimit('nofile'))
+    local probe = assert(socket.new_inet({
+        socktype = 'dgram',
+    }))
+    assert(rlimit('nofile', probe:fd()))
+    local function settle(ok, ...)
+        probe:close()
+        assert(rlimit('nofile', saved.cur, saved.max))
+        collectgarbage('restart')
+        if not ok then
+            error((...), 0)
+        end
+        return ...
+    end
+    return settle(pcall(fn))
+end
+
 return {
+    call_at_fd_limit = call_at_fd_limit,
     loopback_ifname = loopback_ifname,
     new_refusing_port = new_refusing_port,
     native_int = native_int,
