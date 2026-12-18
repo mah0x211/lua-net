@@ -106,7 +106,7 @@ static int gcfn_closure(lua_State *L)
 #if LUA_VERSION_NUM == 501
 static int reserve_gc_stack_lua(lua_State *L)
 {
-    luaL_checkstack(L, 4, "too many arguments to addgcfn");
+    luaL_checkstack(L, 4, "too many gc callbacks registered with addgcfn");
     return 0;
 }
 #endif
@@ -167,7 +167,7 @@ int net_gcthread_add(lua_State *L, net_socket_t *s, int argidx)
 #else
     if (!lua_checkstack(gc_thread, 1)) {
 #endif
-        return luaL_error(L, "too many arguments to addgcfn");
+        return luaL_error(L, "too many gc callbacks registered with addgcfn");
     }
 
     lua_pushinteger(L, nargs);

@@ -411,3 +411,32 @@ function testcase.addgcfn_repeated_registration_runs_once_in_lifo_order()
     assert(s:close())
     assert.equal(#received, 64)
 end
+
+function testcase.addgcfn_fails_once_the_gc_thread_stack_is_full()
+    -- each pending callback occupies one slot of the gc thread stack, so
+    -- registration fails at the stack limit of the runtime (about 8000
+    -- slots on Lua 5.1, about 1000000 on Lua 5.4) and leaves the callbacks
+    -- already registered intact; the error names the full stack rather
+    -- than the arguments of this call
+    local s = assert(socket.new_inet({
+        socktype = 'stream',
+        protocol = 'tcp',
+    }))
+    local ncalls = 0
+    local function callback()
+        ncalls = ncalls + 1
+    end
+    local nregistered = 0
+    local ok, err
+    repeat
+        ok, err = pcall(s.addgcfn, s, nil, callback)
+        if ok then
+            nregistered = nregistered + 1
+        end
+    until not ok or nregistered > 2000000
+
+    assert.is_false(ok)
+    assert.match(err, 'too many gc callbacks registered with addgcfn')
+    assert(s:close())
+    assert.equal(ncalls, nregistered)
+end

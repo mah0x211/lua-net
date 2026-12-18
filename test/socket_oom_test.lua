@@ -93,8 +93,9 @@ function testcase.addgcfn_oom_preserves_callbacks_and_allows_retry()
                 if not registered then
                     -- Stack growth OOM can also be reported as a stack error.
                     assert(result == 'not enough memory' or
-                               result:find('too many arguments to addgcfn', 1,
-                                           true))
+                               result:find(
+                                   'too many gc callbacks registered with addgcfn',
+                                   1, true))
                     break
                 end
                 assert.is_string(result)
