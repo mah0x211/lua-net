@@ -7,6 +7,7 @@ local error_is = require('error').is
 local errno = require('errno')
 local errno_eai = require('errno.eai')
 local inet = require('net.stream.inet')
+local new_refusing_port = require('test.socket_helpers').new_refusing_port
 local get_server_config = support.get_server_config
 
 local CLIENT_CONFIG
@@ -88,11 +89,14 @@ function testcase.client_new()
     assert(c:close())
     assert(s:close())
 
-    -- test that returns error that refuse
-    c, err, timeout = inet.client.new(host, port, {
+    -- test that returns error that refuse; the closed server's port could
+    -- be taken by another process, so connect to a port held refusing
+    local refusing_port, release = new_refusing_port()
+    c, err, timeout = inet.client.new(host, refusing_port, {
         deadline = 0.1,
         tlscfg = CLIENT_CONFIG,
     })
+    release()
     assert.is_nil(c)
     assert.not_nil(error_is(err, errno.ECONNREFUSED))
     assert.is_nil(timeout)
