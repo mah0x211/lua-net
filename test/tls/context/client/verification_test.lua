@@ -410,7 +410,13 @@ function testcase.connect_rejects_servername_longer_than_sni_limit()
     })
     assert.is_nil(ctx)
     assert(err)
-    assert.match(tostring(err), 'ssl3_ctrl', false)
+    -- Identify the failure by its public reason code,
+    -- SSL_R_SSL3_EXT_INVALID_SERVERNAME (0x13F), which ends the packed error
+    -- code in every OpenSSL version. The function name in the error is an
+    -- OpenSSL internal, and the reason text differs between versions
+    -- ("ssl3 ext invalid servername" in 3.5, "tls ext invalid servername"
+    -- in 3.6).
+    assert.match(tostring(err), 'error:%x%x%x%x%x13F:', false)
 
     sp[1]:close()
     sp[2]:close()

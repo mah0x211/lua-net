@@ -439,6 +439,11 @@ function testcase.bind_inet_preserves_emfile_from_new_socket()
     -- address failures.  Lower the soft fd limit to the next free fd
     -- number so the following socket() fails with EMFILE; the probe
     -- descriptor stays valid and nothing is hoarded.
+    -- socket() takes the lowest free number, so every number below the
+    -- probe is in use; keep the collector from closing one of them (an
+    -- unreferenced socket's finalizer) before bind_inet() runs.
+    collectgarbage('collect')
+    collectgarbage('stop')
     stash_rlimit_nofile()
     local probe = assert(socket.new_inet({
         socktype = 'stream',
@@ -453,6 +458,7 @@ function testcase.bind_inet_preserves_emfile_from_new_socket()
 
     probe:close()
     revert_rlimit_nofile()
+    collectgarbage('restart')
 
     assert(success, ok)
     assert.is_nil(ok)
