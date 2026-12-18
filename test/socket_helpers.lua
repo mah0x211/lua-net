@@ -116,26 +116,38 @@ local function new_refusing_port()
     end
 end
 
---- call_at_fd_limit calls fn while this process cannot open another
---- descriptor, and returns what fn returns. socket() takes the lowest free
---- number, so every number below a fresh probe socket is in use; lowering
---- the soft limit to the probe's number makes the next open fail with
---- EMFILE. The collector is stopped so that no finalizer frees a lower
---- number meanwhile. The limit and the collector are restored even if fn
---- raises an error.
+--- call_at_fd_limit calls fn while this process can open only spare more
+--- descriptors (0 by default), and returns what fn returns. socket() takes
+--- the lowest free number, so every number below a fresh probe socket is in
+--- use. Opening max(spare, 1) probes in turn and closing them leaves exactly
+--- their numbers free below a soft limit set just above the last probe, or
+--- at the last probe when spare is 0. The collector is stopped so that no
+--- finalizer frees a lower number meanwhile. The limit and the collector are
+--- restored even if fn raises an error.
 --- @param fn function
+--- @param spare integer?
 --- @return any ...
-local function call_at_fd_limit(fn)
+local function call_at_fd_limit(fn, spare)
     local rlimit = require('testcase.rlimit')
+    spare = spare or 0
     collectgarbage('collect')
     collectgarbage('stop')
     local saved = assert(rlimit('nofile'))
-    local probe = assert(socket.new_inet({
-        socktype = 'dgram',
-    }))
-    assert(rlimit('nofile', probe:fd()))
-    local function settle(ok, ...)
+    local probes = {}
+    for i = 1, math.max(spare, 1) do
+        probes[i] = assert(socket.new_inet({
+            socktype = 'dgram',
+        }))
+    end
+    local limit = probes[#probes]:fd()
+    if spare > 0 then
+        limit = limit + 1
+    end
+    for _, probe in ipairs(probes) do
         probe:close()
+    end
+    assert(rlimit('nofile', limit))
+    local function settle(ok, ...)
         assert(rlimit('nofile', saved.cur, saved.max))
         collectgarbage('restart')
         if not ok then

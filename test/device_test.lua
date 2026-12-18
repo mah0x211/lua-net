@@ -2,6 +2,12 @@ local testcase = require('testcase')
 local assert = require('assert')
 local device = require('net.device')
 local socket = require('net.socket')
+local errno = require('errno')
+local call_at_fd_limit = require('test.socket_helpers').call_at_fd_limit
+
+local uname = assert(io.popen('uname -s'))
+local OS = assert(uname:read('*l'))
+assert(uname:close())
 
 local FLAG_FIELDS = {
     'up',
@@ -143,5 +149,29 @@ function testcase.getifaddrs()
     else
         print('skipped: the OS does not report the loopback MTU through ' ..
                   'sysfs or ifconfig')
+    end
+end
+
+function testcase.getifaddrs_reports_an_error_when_no_descriptor_is_available()
+    -- getifaddrs opens a socket to query each interface's MTU
+    local list, err = call_at_fd_limit(device.getifaddrs)
+    assert.is_nil(list)
+    assert.equal(err.type, errno.EMFILE)
+    assert.equal(err.op, 'socket')
+end
+
+if OS == 'Linux' then
+    function testcase.getifaddrs_reports_an_error_of_getifaddrs()
+        -- glibc's getifaddrs(3) opens a netlink socket, which fails when
+        -- the query socket has taken the last free descriptor
+        local list, err = call_at_fd_limit(device.getifaddrs, 1)
+        assert.is_nil(list)
+        assert.equal(err.type, errno.EMFILE)
+        assert.equal(err.op, 'getifaddrs')
+    end
+else
+    function testcase.getifaddrs_reports_an_error_of_getifaddrs()
+        print('skipped: getifaddrs(3) on ' .. OS ..
+                  ' succeeds without another descriptor')
     end
 end

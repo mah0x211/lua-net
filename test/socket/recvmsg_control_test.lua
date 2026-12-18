@@ -142,3 +142,28 @@ function testcase.recvmsg_cmsg_socket_scm_timestamp()
     client:close()
     server:close()
 end
+
+function testcase.recvmsg_reports_a_truncated_scm_timestamp_without_data()
+    -- a 20-byte control buffer holds the cmsg header but not the whole
+    -- struct timeval, so the kernel truncates the SCM_TIMESTAMP cmsg; its
+    -- data must not be read past what was received
+    local server = assert(socket.bind_inet('127.0.0.1', 0, {
+        socktype = 'dgram',
+        protocol = 'udp',
+    }))
+    assert.is_boolean(server:timestamp(true))
+    local client = assert(socket.new_inet({
+        socktype = 'dgram',
+        protocol = 'udp',
+    }))
+    assert(client:sendmsg('t', assert(server:getsockname())))
+    assert(server:recvable(1))
+    local msg = assert(server:recvmsg(1, 20))
+    assert.equal(msg.data, 't')
+    local cm = assert(msg.cmsgs[1])
+    assert.equal(cm.level, 'socket')
+    assert.equal(cm.type, 'timestamp')
+    assert.is_nil(cm.data)
+    client:close()
+    server:close()
+end
