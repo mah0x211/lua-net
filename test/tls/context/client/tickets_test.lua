@@ -376,3 +376,38 @@ function testcase.client_ticket_cache_discards_expired_session()
     csock:close()
     ssock:close()
 end
+
+function testcase.client_ticket_cache_resumes_an_evicted_ticket_still_alive()
+    -- a ticket evicted by a newer destination stays reachable through a
+    -- weak reference until it is collected, so the evicted destination
+    -- still resumes while the garbage collector has not run
+    local port = free_port()
+    -- a later -naccept overrides the default of two connections
+    local proc = start_ticket_s_server(port, 'tlsv1.3', {
+        '-naccept',
+        '3',
+    })
+    local cache = tls_cache({
+        ctx_capacity = 1,
+        session_capacity = 1,
+    })
+    local client = assert(tls_client({
+        protocol = 'tlsv1.3',
+        cache = cache,
+    }))
+    local evicted = ticket_connect_opts('server.example', 'https',
+                                        'server.example')
+    local newer =
+        ticket_connect_opts('other.example', 'https', 'server.example')
+
+    collectgarbage('stop')
+    local ok, err = pcall(function()
+        connect_ticket_client(port, proc, client, evicted)
+        connect_ticket_client(port, proc, client, newer)
+        connect_ticket_client(port, proc, client, evicted)
+    end)
+    collectgarbage('restart')
+    assert(ok, err)
+    -- only the first two connections need a full handshake
+    assert.equal(count_full_handshakes(proc), 2)
+end

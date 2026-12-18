@@ -6,6 +6,7 @@ local socket = require('net.socket')
 local wait = require('io.wait')
 local new_deadline = require('time.clock.deadline').new
 local tls_context = require('net.tls.context')
+local openssl = require('net.openssl')
 local tls_inet = require('net.tls.stream.inet')
 local new_ep = context_helpers.new_ep
 local make_loopback_pair = context_helpers.make_loopback_pair
@@ -268,4 +269,104 @@ function testcase.shutdown_before_handshake_and_close_idempotent()
 
     sp[1]:close()
     sp[2]:close()
+end
+
+--- Connect a client and a server over loopback and fill the client's TX BIO
+--- with unsent records, so that its last write is left unfinished.
+--- @return table cctx client context
+--- @return table sctx server context
+--- @return function drain_all drains the client's TX BIO to the socket
+--- @return function close_all closes both contexts and sockets
+local function fill_tx_buffer()
+    local csock, ssock = make_loopback_pair()
+    local client = assert(new_tls_client())
+    local server = assert(new_tls_server(get_server_config().cert,
+                                         get_server_config().key))
+    local cctx = assert(tls_context.connect(client, csock:fd(), UNVERIFIED))
+    local sctx = assert(tls_context.accept(server, ssock:fd()))
+    local cep = new_ep(cctx, 'client', csock:fd())
+    local sep = new_ep(sctx, 'server', ssock:fd())
+    assert(handshake_pair(cep, sep))
+    local deadline = new_deadline(1)
+    local function drain_all()
+        while true do
+            local _, err, again = cctx:get_bio():drain()
+            assert.is_nil(err)
+            if not again then
+                return
+            end
+            local done, sec = deadline:is_done()
+            assert(not done, 'drain timed out')
+            assert(wait.writable(csock:fd(), sec))
+        end
+    end
+    local function close_all()
+        assert(cctx:close())
+        assert(sctx:close())
+        csock:close()
+        ssock:close()
+    end
+
+    local data = string.rep('x', 4096)
+    local n, err, want
+    repeat
+        n, err, want = cctx:write(data)
+        assert.is_nil(err)
+    until want
+    assert.equal(n, 0)
+    assert.equal(want, tls_context.WANT_WRITE)
+    return cctx, sctx, drain_all, close_all
+end
+
+if openssl.version().major >= 3 then
+    function testcase.shutdown_waits_for_a_full_tx_buffer_before_queueing_close_notify()
+        -- with the TX BIO full of unsent records, shutdown() cannot queue its
+        -- close_notify yet and asks the caller to drain first; the
+        -- close_notify is queued only by the retry after the drain
+        local cctx, _, drain_all, close_all = fill_tx_buffer()
+
+        local ok, err, want = cctx:shutdown()
+        assert.is_false(ok)
+        assert.is_nil(err)
+        assert.equal(want, tls_context.WANT_WRITE)
+
+        -- the retry after the drain queues the close_notify
+        drain_all()
+        ok, err, want = cctx:shutdown()
+        assert.is_false(ok)
+        assert.is_nil(err)
+        assert.equal(want, tls_context.WANT_WRITE)
+
+        -- once it is sent, shutdown() waits for the peer's close_notify
+        drain_all()
+        ok, err, want = cctx:shutdown()
+        assert.is_false(ok)
+        assert.is_nil(err)
+        assert.equal(want, tls_context.WANT_READ)
+
+        close_all()
+    end
+else
+    function testcase.shutdown_fails_after_a_drain_while_a_write_is_unfinished_on_openssl_1_1()
+        -- OpenSSL 1.1.1 holds the close_notify back while a record of the
+        -- unfinished write is still in its write buffer, and then hands the
+        -- alert to the routine that resumes that write
+        -- (ssl/record/rec_layer_s3.c), which rejects it: the retry after the
+        -- drain fails with SSL_R_BAD_WRITE_RETRY.  OpenSSL 1.1.1 expects the
+        -- unfinished write to be retried before anything else is written.
+        local cctx, _, drain_all, close_all = fill_tx_buffer()
+
+        local ok, err, want = cctx:shutdown()
+        assert.is_false(ok)
+        assert.is_nil(err)
+        assert.equal(want, tls_context.WANT_WRITE)
+
+        drain_all()
+        ok, err, want = cctx:shutdown()
+        assert.is_false(ok)
+        assert.match(tostring(err), 'bad write retry', true)
+        assert.is_nil(want)
+
+        close_all()
+    end
 end
