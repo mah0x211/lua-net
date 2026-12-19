@@ -91,10 +91,9 @@ function testcase.addgcfn_oom_preserves_callbacks_and_allows_retry()
                 assert.equal(existing_calls, 1)
                 assert.equal(retry_calls, 1)
                 if not registered then
-                    -- Stack growth OOM can also be reported as a stack error.
-                    assert(result == 'not enough memory' or
-                               result:find('too many arguments to addgcfn', 1,
-                                           true))
+                    -- Lua 5.1 reports the failed stack growth with the
+                    -- location prepended.
+                    assert(result:find('not enough memory', 1, true), result)
                     break
                 end
                 assert.is_string(result)

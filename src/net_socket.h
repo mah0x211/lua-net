@@ -170,8 +170,8 @@ int net_cmsg_push_table(lua_State *L, const struct msghdr *msg, int rightsidx);
  * starting at stack index `argidx` and pushes a "net.socket.gcfn: %p" handle
  * string onto L.  The socket userdata must be at stack index 1.  At most 252
  * extra arguments are accepted (a C closure holds 255 upvalues, three of
- * which are used internally); more, or an errfn / fn of the wrong type,
- * raise a Lua error.  The handle is valid only while the registration exists
+ * which are used internally) and at most 1024 callbacks can be registered
+ * at a time; more, or an errfn / fn of the wrong type, raise a Lua error.  The handle is valid only while the registration exists
  * and its value may be reused afterwards (see doc/socket.md).
  *
  * The socket's gc thread must already exist (it is allocated at

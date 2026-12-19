@@ -32,6 +32,13 @@
 // C closures allow 255 upvalues; nargs, errfn and fn occupy three slots.
 #define GCFN_MAX_ARGS (255 - 3)
 
+// Registered callbacks are stored on the gc thread stack and run on that
+// same stack, so each pending callback leaves less room for running the
+// others.  The limit keeps the stack far below the smallest runtime limit
+// (about 8000 slots on Lua 5.1 and LuaJIT) and leaves the rest for running
+// the callbacks.
+#define GCFN_MAX_CALLBACKS 1024
+
 // When to report gc callback errors to stderr instead of silently
 // discarding them.
 //
@@ -106,7 +113,7 @@ static int gcfn_closure(lua_State *L)
 #if LUA_VERSION_NUM == 501
 static int reserve_gc_stack_lua(lua_State *L)
 {
-    luaL_checkstack(L, 4, "too many arguments to addgcfn");
+    luaL_checkstack(L, 4, "too many gc callbacks");
     return 0;
 }
 #endif
@@ -145,6 +152,12 @@ int net_gcthread_add(lua_State *L, net_socket_t *s, int argidx)
         return luaL_error(L, "too many arguments to addgcfn (maximum is %d)",
                           GCFN_MAX_ARGS);
     }
+    if (lua_gettop(gc_thread) >= GCFN_MAX_CALLBACKS) {
+        return luaL_error(L,
+                          "too many gc callbacks registered with addgcfn "
+                          "(maximum is %d)",
+                          GCFN_MAX_CALLBACKS);
+    }
 
     // Build the closure on the running state so allocation failures are
     // caught by the caller. Upvalues are in the order the closure expects:
@@ -167,7 +180,10 @@ int net_gcthread_add(lua_State *L, net_socket_t *s, int argidx)
 #else
     if (!lua_checkstack(gc_thread, 1)) {
 #endif
-        return luaL_error(L, "too many arguments to addgcfn");
+        // the callback limit keeps the stack within the runtime limit, so
+        // only a failed allocation gets here
+        lua_pushliteral(L, "not enough memory");
+        return lua_error(L);
     }
 
     lua_pushinteger(L, nargs);

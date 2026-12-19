@@ -412,7 +412,8 @@ The subsequent I/O call reports the actual I/O error or EOF.
 
 ### GC callback handles
 
-`addgcfn` accepts at most 252 extra arguments after `fn`; more raise an
+`addgcfn` accepts at most 252 extra arguments after `fn`, and a socket
+holds at most 1024 registered callbacks at a time; more of either raise an
 error, as does an `errfn` that is neither a function nor `nil` or an `fn`
 that is not a function. When `fn` raises an error, `errfn` (if given) is
 used as the error handler of that call; the error is then discarded (or
