@@ -235,10 +235,9 @@ int net_cmsg_build_buffer(lua_State *L, int idx)
     if (n == 0) {
         return 0;
     }
-    // LCOV_EXCL_START - defensive cap for pathologically large cmsg tables.
-    // In practice sendmsg(2) cmsg counts are single digits and luaL_checkstack
-    // below would fail long before INT_MAX / 2 is reached; the check exists
-    // only to make the subsequent (int) casts well-defined.
+    // the raw length of a sparse table can exceed INT_MAX / 2 although the
+    // table holds only a few entries; reject it so that the (int) casts
+    // below stay well-defined.
     if (n > INT_MAX / 2) {
         // format directly with snprintf; lua_pushvfstring rejects %zu on
         // Lua 5.3+.  64 bytes covers "cmsg table too large: N entries"
@@ -247,7 +246,6 @@ int net_cmsg_build_buffer(lua_State *L, int idx)
         lua_pushstring(L, errmsg);
         return lua_error(L);
     }
-    // LCOV_EXCL_STOP
 
     // Reserve n-1 accumulated strings, the cmsg/data values, and four
     // temporary slots for initial luaL_Buffer box/metatable creation.
@@ -333,12 +331,10 @@ PUSH_SOL_SOCKET:
 
     // TODO: Handle other levels (IPPROTO_IP, IPPROTO_IPV6, etc.) if needed.
 
-    // LCOV_EXCL_START - reached only when the cmsg is SOL_SOCKET but has a
-    // type other than SCM_TIMESTAMP.  Such types (e.g.
-    // SCM_SECURITY / SCM_PIDFD on Linux) are not currently produced by any
-    // of our tests on the target platform.
+    // reached only when the cmsg is SOL_SOCKET but has a type other than
+    // SCM_TIMESTAMP (e.g. SCM_CREDENTIALS / SCM_SECURITY / SCM_PIDFD on
+    // Linux, which need socket options this module does not set).
     goto PUSH_RAWDATA;
-    // LCOV_EXCL_STOP
 }
 
 /**
@@ -381,13 +377,11 @@ static void push_level2name(lua_State *L, int level)
     if (s) {
         lua_pushstring(L, s);
     } else {
-        // LCOV_EXCL_START - defensive fallback: every level we currently
-        // enable (SOL_SOCKET, IPPROTO_IP, IPPROTO_IPV6, IPPROTO_TCP,
-        // IPPROTO_UDP) is present in the shared constants map, so callers only
-        // reach this branch when receiving a cmsg carrying a level that we
-        // have not yet mapped.
+        // defensive fallback: every level we currently enable (SOL_SOCKET,
+        // IPPROTO_IP, IPPROTO_IPV6, IPPROTO_TCP, IPPROTO_UDP) is present in
+        // the shared constants map, so callers only reach this branch when
+        // receiving a cmsg carrying a level that we have not yet mapped.
         lua_pushinteger(L, level);
-        // LCOV_EXCL_STOP
     }
 }
 
