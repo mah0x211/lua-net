@@ -57,8 +57,11 @@ local function count_resumed(lsock, server, port, nconns, no_ticket)
     end
 
     -- "Q" terminates s_client's interactive loop, closing stdout and
-    -- thus ending the iteration below
-    assert(proc.stdin:write('Q\n'))
+    -- thus ending the iteration below. s_client also exits by itself once
+    -- it sees the last connection closed, and a write after that finds the
+    -- pipe closed by the peer (nil without an error)
+    local _, werr = proc.stdin:write('Q\n')
+    assert(not werr, werr)
     local reused = 0
     local deadline = new_deadline(DEADLINE)
     for line in function()
