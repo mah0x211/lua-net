@@ -411,3 +411,33 @@ function testcase.addgcfn_repeated_registration_runs_once_in_lifo_order()
     assert(s:close())
     assert.equal(#received, 64)
 end
+
+function testcase.addgcfn_rejects_callbacks_beyond_the_limit()
+    -- a socket holds at most 1024 callbacks; every one of them must still
+    -- run at close, and removing one makes room for another
+    local s = assert(socket.new_inet({
+        socktype = 'stream',
+        protocol = 'tcp',
+    }))
+    local ncalls = 0
+    local function callback()
+        ncalls = ncalls + 1
+    end
+    local handles = {}
+    for i = 1, 1024 do
+        handles[i] = assert(s:addgcfn(nil, callback))
+    end
+
+    local ok, err = pcall(s.addgcfn, s, nil, callback)
+    assert.is_false(ok)
+    assert.match(err,
+                 'too many gc callbacks registered with addgcfn (maximum is 1024)')
+
+    assert.is_true(s:delgcfn(handles[1]))
+    assert(s:addgcfn(nil, callback))
+    ok = pcall(s.addgcfn, s, nil, callback)
+    assert.is_false(ok)
+
+    assert(s:close())
+    assert.equal(ncalls, 1024)
+end
