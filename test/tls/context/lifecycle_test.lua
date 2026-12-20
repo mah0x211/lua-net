@@ -187,7 +187,7 @@ function testcase.negotiation_getters_after_handshake()
         cep,
         sep,
     }) do
-        assert.re_match(ep.ctx:get_version(), '^TLSv1\\.[23]$')
+        assert.equal(ep.ctx:get_version(), 'TLSv1.3')
         assert.re_match(ep.ctx:get_cipher(), '^TLS_')
     end
 
@@ -207,9 +207,9 @@ function testcase.negotiation_getters_after_handshake()
 end
 
 function testcase.negotiation_getters_before_and_after_close()
-    -- Before the handshake OpenSSL reports an unknown version, no cipher
-    -- and no peer certificate; after close() every getter surfaces the
-    -- disposed-context error like get_alpn().
+    -- Before the handshake OpenSSL reports the highest version it supports,
+    -- no cipher and no peer certificate; after close() every getter
+    -- surfaces the disposed-context error like get_alpn().
     local csock, ssock = assert(make_loopback_pair())
     local server = assert(new_tls_server(get_server_config().cert,
                                          get_server_config().key))
@@ -217,11 +217,11 @@ function testcase.negotiation_getters_before_and_after_close()
     local client = assert(new_tls_client())
     local cctx = assert(tls_context.connect(client, csock:fd(), UNVERIFIED))
 
-    -- before the handshake the version value is OpenSSL-dependent (some
-    -- versions report the maximum supported version, others "unknown");
-    -- only its presence is stable.  No cipher is selected and the peer has
-    -- not presented a certificate yet.
-    assert.is_string(cctx:get_version())
+    -- before the handshake SSL_get_version() reports the highest version
+    -- OpenSSL supports, which tls1_clear() sets whatever the protocol limits
+    -- are.  No cipher is selected and the peer has not presented a
+    -- certificate yet.
+    assert.equal(cctx:get_version(), 'TLSv1.3')
     assert.is_nil(cctx:get_cipher())
     assert.is_nil(cctx:get_peer_cert())
     -- the verify result starts at X509_V_OK and has not been computed yet

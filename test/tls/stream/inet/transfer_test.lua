@@ -65,7 +65,7 @@ function testcase.write_read()
 
     -- the negotiation getters are reachable through the stream socket; the
     -- server sees no peer certificate because the client presented none
-    assert.re_match(peer:get_version(), '^TLSv1\\.[23]$')
+    assert.equal(peer:get_version(), 'TLSv1.3')
     assert.re_match(peer:get_cipher(), '^TLS_')
     assert.is_nil(peer:get_peer_cert())
 
