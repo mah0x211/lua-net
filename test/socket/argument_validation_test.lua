@@ -25,8 +25,13 @@ function testcase.int_option_range_guards()
     end)
     assert.match(err, 'backlog must be a non-negative integer in the int range')
 
-    -- linger: int range, negatives disable, INT_MIN/INT_MAX accepted
-    assert(s:linger(2147483647))
+    -- linger: int range, negatives disable, INT_MIN/INT_MAX pass the guard.
+    -- The kernel may still refuse a large timeout with an errno instead of
+    -- an error being raised: macOS caps SO_LINGER at 327 seconds (EDOM).
+    local _, lerr = s:linger(2147483647)
+    if lerr then
+        assert.equal(lerr.type, errno.EDOM)
+    end
     assert(s:linger(-2147483648))
     assert.equal(s:linger(), -1)
     err = assert.throws(function()

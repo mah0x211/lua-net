@@ -6,6 +6,7 @@ local error_is = require('error').is
 local errno = require('errno')
 local unix = require('net.stream.unix')
 local socket = require('net.socket')
+local call_at_fd_limit = require('test.socket_helpers').call_at_fd_limit
 
 local PATHNAME
 local TESTFILE
@@ -167,7 +168,7 @@ function testcase.sendfile_recv()
     local f = assert(io.open(TESTFILE, 'w+'))
     assert(f:write('hello'))
     assert(f:flush())
-    assert(c:sendfile(f, f:seek('end')))
+    assert.equal(c:sendfile(f, f:seek('end')), 5)
     assert.equal(assert(peer:recv()), 'hello')
 end
 
@@ -244,4 +245,46 @@ function testcase.shutdown_directions()
     assert(sp[1]:close(true, true))
     assert.equal(sp[1]:fd(), -1)
     assert(sp[2]:close())
+end
+
+function testcase.client_and_server_new_reject_invalid_options()
+    assert.match(assert.throws(unix.client.new, PATHNAME, {
+        deadline = 'foo',
+    }), 'opts.deadline must be finite number', false)
+    assert.match(assert.throws(unix.client.new, PATHNAME, {
+        tlscfg = 'foo',
+    }), 'opts.tlscfg must be table', false)
+    assert.match(assert.throws(unix.server.new, 1), 'pathname must be string',
+                 false)
+end
+
+function testcase.pair_reports_an_error_when_no_descriptor_is_available()
+    local sp, err = call_at_fd_limit(unix.pair)
+    assert.is_nil(sp)
+    assert(error_is(err, errno.EMFILE))
+end
+
+function testcase.wrap_returns_a_socket_for_the_descriptor()
+    -- unwrap hands the descriptor over, so only the wrapped socket owns it
+    local raw = assert(socket.new_unix({
+        socktype = 'stream',
+    }))
+    local fd = raw:unwrap()
+    local s, err = unix.wrap(fd)
+    if not s then
+        socket.close(fd)
+    end
+    assert(s, err)
+    assert.match(tostring(s), '^net.stream.unix.Socket: ', false)
+    assert.equal(s:fd(), fd)
+    assert(s:close())
+
+    raw = assert(socket.new_unix({
+        socktype = 'stream',
+    }))
+    fd = raw:fd()
+    raw:close()
+    s, err = unix.wrap(fd)
+    assert.is_nil(s)
+    assert(error_is(err, errno.EBADF))
 end

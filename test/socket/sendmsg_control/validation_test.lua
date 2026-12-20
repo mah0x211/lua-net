@@ -32,6 +32,10 @@ if OS == 'Linux' then
         a:close()
         b:close()
     end
+else
+    function testcase.sendmsg_rejects_invalid_credentials_length()
+        print('skipped: SCM_CREDENTIALS exists only on Linux')
+    end
 end
 
 function testcase.sendmsg_cmsg_invalid_arguments()
@@ -156,6 +160,65 @@ function testcase.sendmsg_cmsg_invalid_arguments()
 
     a:close()
     b:close()
+end
+
+if tonumber(_VERSION:match('%d+%.%d+')) >= 5.5 then
+    function testcase.sendmsg_rejects_cmsg_table_longer_than_int_max_half()
+        print('skipped: ' .. _VERSION .. ' randomizes the search for the' ..
+                  ' length of a table, so a small table cannot report a' ..
+                  ' length beyond INT_MAX / 2')
+    end
+else
+    function testcase.sendmsg_rejects_cmsg_table_longer_than_int_max_half()
+        -- the length of a table is found by doubling an index past the
+        -- array part while the key is present, then bisecting up to the
+        -- first absent one. Keys on the doubling paths from where the
+        -- array part can end (16, 32, ... on Lua 5.4; 17, 33 or 65, then
+        -- doubled, on the others) and on the right half of each bisection
+        -- make a table of 200 entries report a length beyond INT_MAX / 2
+        local entry = {
+            level = 'socket',
+            type = 'rights',
+            data = 0,
+        }
+        local cmsgs = {}
+        for i = 1, 8 do
+            cmsgs[i] = entry
+        end
+        local k = 16
+        while k <= 2 ^ 30 do
+            cmsgs[k] = entry
+            k = k * 2
+        end
+        for _, base in ipairs({
+            17,
+            33,
+            65,
+        }) do
+            k = base
+            while k * 2 < 2 ^ 31 do
+                cmsgs[k] = entry
+                k = k * 2
+            end
+            local i, j = k / 2, k
+            while j - i > 1 do
+                i = math.floor((i + j) / 2)
+                cmsgs[i] = entry
+            end
+        end
+        assert.greater(#cmsgs, 0x3fffffff)
+
+        local socks = assert(socket.pair({
+            socktype = 'stream',
+        }))
+        local err = assert.throws(function()
+            socks[1]:sendmsg('x', nil, cmsgs)
+        end)
+        assert.match(err, 'cmsg table too large', false)
+
+        socks[1]:close()
+        socks[2]:close()
+    end
 end
 
 function testcase.sendmsg_cmsg_supports_control_block_beyond_stack_cap()

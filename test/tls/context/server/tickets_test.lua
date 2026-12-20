@@ -8,7 +8,10 @@ local sleep = require('testcase.timer').sleep
 local tls_context = require('net.tls.context')
 local tls_cache = require('net.tls.cache')
 local tls_server = require('net.tls.server')
+local new_deadline = require('time.clock.deadline').new
 local DEADLINE = context_helpers.DEADLINE
+local readline = context_helpers.readline
+local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
 local close_ep = context_helpers.close_ep
@@ -54,15 +57,21 @@ local function count_resumed(lsock, server, port, nconns, no_ticket)
     end
 
     -- "Q" terminates s_client's interactive loop, closing stdout and
-    -- thus ending the iteration below
-    assert(proc.stdin:write('Q\n'))
+    -- thus ending the iteration below. s_client also exits by itself once
+    -- it sees the last connection closed, and a write after that finds the
+    -- pipe closed by the peer (nil without an error)
+    local _, werr = proc.stdin:write('Q\n')
+    assert(not werr, werr)
     local reused = 0
-    for line in proc.stdout:lines() do
+    local deadline = new_deadline(DEADLINE)
+    for line in function()
+        return readline(proc, proc.stdout, deadline)
+    end do
         if line:match('^Reused,') then
             reused = reused + 1
         end
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
     return reused
 end
 

@@ -139,8 +139,8 @@ end
 function testcase.read_shares_rcvtimeo_with_first_handshake()
     -- Before the fix, a read that triggered the initial handshake let the
     -- handshake take its own sndtimeo budget instead of respecting the
-    -- caller's rcvtimeo.  With rcvtimeo=1s and sndtimeo=5s a handshake
-    -- against a silent peer used to block for ~5s; now it must timeout
+    -- caller's rcvtimeo.  With rcvtimeo=1s and sndtimeo=30s a handshake
+    -- against a silent peer used to block for ~30s; now it must timeout
     -- within rcvtimeo.
     local host = '127.0.0.1'
     local s = assert(inet.server.new(host, 0, {
@@ -164,13 +164,15 @@ function testcase.read_shares_rcvtimeo_with_first_handshake()
             -- longer sndtimeo -- read must honour rcvtimeo.
             local plain = require('net.stream.inet')
             local raw = assert(plain.client.new(host, port))
-            raw:read(nil, 5) -- keep the connection alive without sending
+            -- keep the connection alive without sending, for longer than
+            -- the sndtimeo below; the server's close ends this read early
+            raw:read(nil, 30)
             raw:close()
         end)
     end
     local peer = assert(s:accept())
     assert(peer:rcvtimeo(1))
-    assert(peer:sndtimeo(5))
+    assert(peer:sndtimeo(30))
 
     local gettime = require('time.clock').gettime
     local t0 = gettime()
@@ -180,13 +182,13 @@ function testcase.read_shares_rcvtimeo_with_first_handshake()
     assert.is_nil(msg)
     assert.is_nil(err)
     assert.is_true(timeout)
-    -- the bug honoured sndtimeo (5s) instead of rcvtimeo (1s); allow
-    -- generous scheduling jitter for the correct behaviour while staying
-    -- clear of the buggy one
-    assert(elapsed < 3,
+    -- the bug honoured sndtimeo (30s) instead of rcvtimeo (1s); the
+    -- threshold halfway between them leaves a loaded host 14s of
+    -- scheduling delay without letting the buggy behaviour pass
+    assert(elapsed < 15,
            string.format(
                'read took %.3fs, expected within rcvtimeo (1s) plus' ..
-                   ' scheduling jitter; bug allowed up to sndtimeo (5s)',
+                   ' scheduling delay; bug allowed up to sndtimeo (30s)',
                elapsed))
 
     peer:close()

@@ -4,6 +4,7 @@ local assert = require('assert')
 local errno = require('errno')
 local addrinfo = require('net.addrinfo')
 local socket = require('net.socket')
+local new_refusing_port = require('test.socket_helpers').new_refusing_port
 
 local RLIMIT_NOFILE
 
@@ -118,15 +119,8 @@ function testcase.connect_inet_from_host_port()
     c:close()
     server:close()
 
-    -- Release an ephemeral port before connecting. This assumes no other
-    -- process binds that port in between; refusal must be ECONNREFUSED.
-    local target = assert(socket.bind_inet('127.0.0.1', 0, {
-        socktype = 'stream',
-        protocol = 'tcp',
-    }))
-    local target_ai = assert(target:getsockname())
-    assert(target:close())
-    c, err, again = socket.connect_inet('127.0.0.1', target_ai:port(), {
+    local port, release = new_refusing_port()
+    c, err, again = socket.connect_inet('127.0.0.1', port, {
         socktype = 'stream',
         protocol = 'tcp',
     })
@@ -142,6 +136,7 @@ function testcase.connect_inet_from_host_port()
     if c then
         c:close()
     end
+    release()
 end
 
 function testcase.connect_inet_bad_host()
@@ -172,14 +167,7 @@ function testcase.error()
     assert.is_nil(get_err)
     s:close()
 
-    -- Release an ephemeral port before connecting. This assumes no other
-    -- process binds that port between close() and connect().
-    local server = assert(socket.bind_inet('127.0.0.1', 0, {
-        socktype = 'stream',
-        protocol = 'tcp',
-    }))
-    local port = assert(server:getsockname()):port()
-    assert(server:close())
+    local port, release = new_refusing_port()
 
     -- An asynchronous refusal is reported through SO_ERROR after the
     -- socket becomes writable. An immediate refusal comes from connect().
@@ -205,6 +193,7 @@ function testcase.error()
     assert(cerr)
     assert.equal(cerr.type, errno.ECONNREFUSED)
     c:close()
+    release()
 end
 
 function testcase.bind()
@@ -297,7 +286,9 @@ function testcase.connect_returns_again_when_previous_connect_pending()
         local ai = assert(server:getsockname())
         local pending
 
-        -- Fill the accept queue without accepting. Linux and macOS allow
+        -- Fill the accept queue without accepting. POSIX leaves a full
+        -- queue to the implementation; Linux and macOS both drop the SYN of
+        -- a connection that does not fit, so it stays pending, after
         -- different numbers of completed connections for listen(1).
         for _ = 1, 4 do
             local c = assert(socket.new_inet({
@@ -448,6 +439,11 @@ function testcase.bind_inet_preserves_emfile_from_new_socket()
     -- address failures.  Lower the soft fd limit to the next free fd
     -- number so the following socket() fails with EMFILE; the probe
     -- descriptor stays valid and nothing is hoarded.
+    -- socket() takes the lowest free number, so every number below the
+    -- probe is in use; keep the collector from closing one of them (an
+    -- unreferenced socket's finalizer) before bind_inet() runs.
+    collectgarbage('collect')
+    collectgarbage('stop')
     stash_rlimit_nofile()
     local probe = assert(socket.new_inet({
         socktype = 'stream',
@@ -462,6 +458,7 @@ function testcase.bind_inet_preserves_emfile_from_new_socket()
 
     probe:close()
     revert_rlimit_nofile()
+    collectgarbage('restart')
 
     assert(success, ok)
     assert.is_nil(ok)

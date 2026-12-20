@@ -7,6 +7,7 @@ local error_is = require('error').is
 local socket = require('net.socket')
 local tls_context = require('net.tls.context')
 local tls_inet = require('net.tls.stream.inet')
+local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local make_loopback_pair = context_helpers.make_loopback_pair
 local handshake_pair = context_helpers.handshake_pair
@@ -62,7 +63,7 @@ function testcase.read_receives_data_after_many_tls13_tickets()
         -- Keep the server input open until read completes: neither another
         -- record nor EOF should be needed to deliver the buffered message.
         peer:close()
-        local closed = assert(proc:close())
+        local closed = assert(proc:close(PROCESS_CLOSE_SEC))
         assert.equal(closed.exit, 0)
         assert.is_nil(err)
         assert.is_nil(timeout)

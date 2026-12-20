@@ -7,7 +7,10 @@ local wait = require('io.wait')
 local tls_context = require('net.tls.context')
 local tls_cache = require('net.tls.cache')
 local tls_server = require('net.tls.server')
+local new_deadline = require('time.clock.deadline').new
 local DEADLINE = context_helpers.DEADLINE
+local readline = context_helpers.readline
+local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
 local transfer_write = context_helpers.transfer_write
@@ -63,7 +66,7 @@ function testcase.secure_cipher_suite_selects_ecdhe_aead()
     assert(handshake(ep))
     assert.equal(ep.ctx:get_cipher(), 'ECDHE-RSA-AES128-GCM-SHA256')
     assert(close_ep(ep))
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 
     -- an RSA-key-exchange CBC client is inside HIGH:!aNULL but outside
     -- the ECDHE+AEAD-only policy, so the handshake must fail
@@ -127,7 +130,7 @@ function testcase.accept_s_client_tls13_ciphersuite_allowed()
         for _, s in ipairs(socks) do
             s:close()
         end
-        proc:close()
+        proc:close(PROCESS_CLOSE_SEC)
     end
 end
 
@@ -165,7 +168,7 @@ function testcase.accept_s_client_tls13_ciphersuite_rejected()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end
 
 function testcase.connect_s_server_tls13_ciphersuite_rejected()
@@ -189,7 +192,7 @@ function testcase.connect_s_server_tls13_ciphersuite_rejected()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end
 
 function testcase.new_server_cipher_preference()
@@ -238,7 +241,10 @@ function testcase.new_server_cipher_preference()
 
         -- s_client -brief prints the negotiated suite on stderr.
         local selected
-        for line in proc.stderr:lines() do
+        local deadline = new_deadline(DEADLINE)
+        for line in function()
+            return readline(proc, proc.stderr, deadline)
+        end do
             selected = line:match('^Ciphersuite:%s+(%S+)')
             if selected then
                 break
@@ -248,7 +254,7 @@ function testcase.new_server_cipher_preference()
         for _, s in ipairs(socks) do
             s:close()
         end
-        proc:close()
+        proc:close(PROCESS_CLOSE_SEC)
         return selected
     end
 
@@ -293,7 +299,7 @@ function testcase.new_server_sni_cipher_preference()
         assert(handshake(ep))
         local cipher = ctx:get_cipher()
         assert(close_ep(ep))
-        assert.equal(assert(proc:close()).exit, 0)
+        assert.equal(assert(proc:close(PROCESS_CLOSE_SEC)).exit, 0)
         return cipher
     end
 
@@ -352,4 +358,37 @@ function testcase.new_server_sni_cipher_preference()
         end
     end
     lsock:close()
+end
+
+function testcase.legacy_and_all_cipher_suites_admit_rsa_key_exchange()
+    -- unlike 'secure', the 'legacy' (HIGH:MEDIUM) and 'all' policies admit
+    -- an RSA-key-exchange CBC suite on TLS 1.2
+    for _, suite in ipairs({
+        'legacy',
+        'all',
+    }) do
+        local lsock = assert(socket.bind_inet('127.0.0.1', 0, {
+            socktype = 'stream',
+            protocol = 'tcp',
+        }))
+        assert(lsock:listen())
+        local port = assert(lsock:getsockname()):port()
+        local proc = start_s_client_tls12_cipher(port, 'AES128-SHA')
+        assert(wait.readable(lsock:fd(), DEADLINE))
+        local afd = assert(lsock:acceptfd())
+        local asock = assert(socket.wrap(afd))
+        local server = assert(new_tls_server(get_server_config().cert,
+                                             get_server_config().key, 'tlsv1.2',
+                                             suite, nil, 300))
+        local ctx = assert(tls_context.accept(server, afd))
+        local ep = new_ep(ctx, 'server', afd)
+
+        local ok, err = handshake(ep)
+        assert(ok, err)
+        assert.equal(ep.ctx:get_cipher(), 'AES128-SHA', suite)
+        assert(close_ep(ep))
+        proc:close(PROCESS_CLOSE_SEC)
+        asock:close()
+        lsock:close()
+    end
 end

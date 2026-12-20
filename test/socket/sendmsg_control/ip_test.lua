@@ -1,6 +1,10 @@
 local testcase = require('testcase')
 local assert = require('assert')
 local socket = require('net.socket')
+local helpers = require('test.socket_helpers')
+local native_int = helpers.native_int
+local decode_native_int = helpers.decode_native_int
+local unlike = helpers.unlike
 
 local uname = assert(io.popen('uname -s'))
 local OS = assert(uname:read('*l'))
@@ -25,17 +29,19 @@ function testcase.sendmsg_cmsg_ip_tos_udp()
         protocol = 'udp',
     }))
 
-    local tos_bytes = string.char(16, 0, 0, 0)
+    -- the TOS sent must differ from the one the socket applies by default,
+    -- or the peer cannot tell whether the control message took effect
     assert.equal(client:sendmsg('b', sai), 1)
     assert(server:recvable(1))
     local baseline = assert(server:recvmsg(1, 128))
     assert.equal(baseline.data, 'b')
-    assert.not_equal(baseline.cmsgs[1].data:byte(1), 16)
+    assert(baseline.cmsgs and baseline.cmsgs[1], 'baseline TOS cmsg missing')
+    local tos = unlike(decode_native_int(baseline.cmsgs[1].data), 16, 32)
     local len, err, again = client:sendmsg('q', sai, {
         {
             level = 'ip',
             type = 'tos',
-            data = tos_bytes,
+            data = native_int(tos),
         },
     })
     assert.equal(len, 1)
@@ -51,8 +57,7 @@ function testcase.sendmsg_cmsg_ip_tos_udp()
     assert(type(cm.type) == 'string' or type(cm.type) == 'number',
            'cm.type must be string or number')
     assert.is_string(cm.data)
-    assert.equal(cm.data:byte(1), 16)
-    assert.equal(cm.data:sub(2), string.rep('\0', #cm.data - 1))
+    assert.equal(decode_native_int(cm.data), tos)
 
     client:close()
     server:close()
@@ -78,17 +83,18 @@ if OS == 'Linux' then
             protocol = 'udp',
         }))
 
-        local ttl_bytes = string.char(37, 0, 0, 0)
+        -- the TTL sent must differ from the socket default (see TOS above)
         assert.equal(client:sendmsg('b', sai), 1)
         assert(server:recvable(1))
         local baseline = assert(server:recvmsg(1, 128))
         assert.equal(baseline.data, 'b')
-        assert.not_equal(baseline.cmsgs[1].data:byte(1), 37)
+        assert(baseline.cmsgs and baseline.cmsgs[1], 'baseline TTL cmsg missing')
+        local ttl = unlike(decode_native_int(baseline.cmsgs[1].data), 37, 38)
         local len, err, again = client:sendmsg('p', sai, {
             {
                 level = 'ip',
                 type = 'ttl',
-                data = ttl_bytes,
+                data = native_int(ttl),
             },
         })
         assert.equal(len, 1)
@@ -104,11 +110,15 @@ if OS == 'Linux' then
         assert.equal(cm.level, 'ip')
         assert.equal(cm.type, 'ttl')
         assert.is_string(cm.data)
-        assert.equal(cm.data:byte(1), 37)
-        assert.equal(cm.data:sub(2), string.rep('\0', #cm.data - 1))
+        assert.equal(decode_native_int(cm.data), ttl)
 
         client:close()
         server:close()
+    end
+else
+    function testcase.sendmsg_cmsg_ip_ttl_udp()
+        print('skipped: only Linux applies an IP_TTL control message on ' ..
+                  'send; macOS ignores it')
     end
 end
 
@@ -131,17 +141,19 @@ function testcase.sendmsg_cmsg_ipv6_hoplimit_udp()
         protocol = 'udp',
     }))
 
-    local hop_bytes = string.char(37, 0, 0, 0)
+    -- the hoplimit sent must differ from the socket default (see TOS above)
     assert.equal(client:sendmsg('b', sai), 1)
     assert(server:recvable(1))
     local baseline = assert(server:recvmsg(1, 128))
     assert.equal(baseline.data, 'b')
-    assert.not_equal(baseline.cmsgs[1].data, hop_bytes)
+    assert(baseline.cmsgs and baseline.cmsgs[1],
+           'baseline hoplimit cmsg missing')
+    local hoplimit = unlike(decode_native_int(baseline.cmsgs[1].data), 37, 38)
     local len, err, again = client:sendmsg('h', sai, {
         {
             level = 'ipv6',
             type = 'hoplimit',
-            data = hop_bytes,
+            data = native_int(hoplimit),
         },
     })
     assert.equal(len, 1)
@@ -155,7 +167,7 @@ function testcase.sendmsg_cmsg_ipv6_hoplimit_udp()
     local cm = msg.cmsgs[1]
     assert.equal(cm.level, 'ipv6')
     assert.equal(cm.type, 'hoplimit')
-    assert.equal(cm.data, hop_bytes)
+    assert.equal(decode_native_int(cm.data), hoplimit)
 
     client:close()
     server:close()

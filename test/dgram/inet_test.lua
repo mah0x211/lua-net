@@ -4,6 +4,7 @@ local errno = require('errno')
 local errno_eai = require('errno.eai')
 local socket = require('net.socket')
 local inet = require('net.dgram.inet')
+local call_at_fd_limit = require('test.socket_helpers').call_at_fd_limit
 
 function testcase.new()
     -- test that create new instance of net.dgram.inet.Socket
@@ -128,4 +129,48 @@ function testcase.wrap()
     assert.equal(wrapped_fd, fd)
     assert.is_false(closed)
     assert.equal(close_err.type, errno.EBADF)
+end
+
+function testcase.connect_reports_the_error_of_the_last_address()
+    -- connect() fails on a closed socket after resolving the address
+    local s = assert(inet.new())
+    s:close()
+    local ok, err, timeout = s:connect('127.0.0.1', 9)
+    assert.is_false(ok)
+    assert.equal(err.type, errno.EBADF)
+    assert.is_nil(timeout)
+end
+
+function testcase.bind_reports_errors_of_the_reuse_options()
+    for _, opt in ipairs({
+        'reuseaddr',
+        'reuseport',
+    }) do
+        local s = assert(inet.new())
+        s:close()
+        local ok, err = s:bind('127.0.0.1', 0, {
+            [opt] = true,
+        })
+        assert.is_false(ok)
+        assert.equal(err.type, errno.EBADF)
+        assert.equal(err.op, opt)
+    end
+end
+
+function testcase.new_reports_an_error_when_no_descriptor_is_available()
+    local s, err = call_at_fd_limit(inet.new)
+    assert.is_nil(s)
+    assert.equal(err.type, errno.EMFILE)
+end
+
+function testcase.wrap_reports_an_error_for_a_closed_descriptor()
+    local raw = assert(socket.new_inet({
+        socktype = 'dgram',
+        protocol = 'udp',
+    }))
+    local fd = raw:fd()
+    raw:close()
+    local s, err = inet.wrap(fd)
+    assert.is_nil(s)
+    assert.equal(err.type, errno.EBADF)
 end

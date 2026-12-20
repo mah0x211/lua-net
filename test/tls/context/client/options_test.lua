@@ -141,3 +141,28 @@ function testcase.new_client_invalid_protocol()
     end)
     assert.match(err, 'not recognized', false)
 end
+
+function testcase.new_client_ignores_empty_alpn_protocols()
+    -- ALPN has no zero-length protocol names, and OpenSSL rejects a list
+    -- that contains one, so empty strings are left out
+    assert(tls_client({
+        alpn = {
+            '',
+            'h2',
+            '',
+        },
+    }))
+end
+
+function testcase.new_client_rejects_more_alpn_protocols_than_the_stack_holds()
+    -- each protocol name is pushed on the Lua stack while the list is
+    -- built, and the stack cannot hold this many
+    local alpn = {}
+    for i = 1, 1100000 do
+        alpn[i] = ''
+    end
+    local err = assert.throws(tls_client, {
+        alpn = alpn,
+    })
+    assert.match(err, 'too many alpn protocols, not enough stack space', false)
+end

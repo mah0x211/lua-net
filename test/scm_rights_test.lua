@@ -242,12 +242,22 @@ function testcase.recvfd_sets_cloexec_on_all_fds()
     }))
     local q = keep(assert(b:recvfd()))
     assert.equal(q:len(), 2)
+
+    --- visible_after_exec reports whether fd is still open in a shell that
+    --- os.execute() runs, that is, whether it survives exec.
+    local function visible_after_exec(fd)
+        local rv = os.execute(string.format('test -e /dev/fd/%d', fd))
+        return rv == true or rv == 0
+    end
+    -- the check must see a descriptor without FD_CLOEXEC, or every received
+    -- descriptor would pass it even without the flag
+    assert(visible_after_exec(fileno(f)),
+           'an inherited descriptor is not visible in /dev/fd after exec')
     for _ = 1, 2 do
         local fd = assert(q:get())
-        local rv = os.execute(string.format(
-                                  'test -e /dev/fd/%d && exit 1 || exit 0', fd))
+        local visible = visible_after_exec(fd)
         assert(socket.close(fd))
-        assert(rv == true or rv == 0)
+        assert.is_false(visible)
     end
 end
 

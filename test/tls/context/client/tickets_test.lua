@@ -308,12 +308,13 @@ function testcase.client_ticket_cache_retains_session_after_lua_error()
     local mtname = 'net.tls.ssl_session'
     local session_mt = assert(registry[mtname])
     registry[mtname] = nil
-    local ok = pcall(function()
+    -- restore the metatable before any failure is reported
+    local ok, err = pcall(function()
         assert(transfer_read(ep, proc, 'A'))
     end)
     registry[mtname] = session_mt
 
-    assert.is_true(ok)
+    assert(ok, err)
     assert.equal(select(2, cache:size()), 0)
 
     -- A failed cache write must not interrupt TLS reads. Retry once the
@@ -374,4 +375,39 @@ function testcase.client_ticket_cache_discards_expired_session()
     assert(sctx:close())
     csock:close()
     ssock:close()
+end
+
+function testcase.client_ticket_cache_resumes_an_evicted_ticket_still_alive()
+    -- a ticket evicted by a newer destination stays reachable through a
+    -- weak reference until it is collected, so the evicted destination
+    -- still resumes while the garbage collector has not run
+    local port = free_port()
+    -- a later -naccept overrides the default of two connections
+    local proc = start_ticket_s_server(port, 'tlsv1.3', {
+        '-naccept',
+        '3',
+    })
+    local cache = tls_cache({
+        ctx_capacity = 1,
+        session_capacity = 1,
+    })
+    local client = assert(tls_client({
+        protocol = 'tlsv1.3',
+        cache = cache,
+    }))
+    local evicted = ticket_connect_opts('server.example', 'https',
+                                        'server.example')
+    local newer =
+        ticket_connect_opts('other.example', 'https', 'server.example')
+
+    collectgarbage('stop')
+    local ok, err = pcall(function()
+        connect_ticket_client(port, proc, client, evicted)
+        connect_ticket_client(port, proc, client, newer)
+        connect_ticket_client(port, proc, client, evicted)
+    end)
+    collectgarbage('restart')
+    assert(ok, err)
+    -- only the first two connections need a full handshake
+    assert.equal(count_full_handshakes(proc), 2)
 end

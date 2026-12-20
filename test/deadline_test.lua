@@ -1,5 +1,6 @@
 local testcase = require('testcase')
 local assert = require('assert')
+local gettime = require('time.clock').gettime
 
 -- each test loads its own instance so that the pool starts empty
 local function load_pool()
@@ -7,11 +8,24 @@ local function load_pool()
     return require('net.deadline')
 end
 
+--- assert_counts_from checks that deadline counts sec seconds from a point
+--- after since, without assuming how long the caller took to get here.
+--- Both clocks are CLOCK_MONOTONIC; remain() has microsecond resolution.
+--- @param deadline time.clock.deadline
+--- @param sec number
+--- @param since number gettime() taken before the deadline was started
+local function assert_counts_from(deadline, sec, since)
+    local remain = deadline:remain()
+    local elapsed = gettime() - since
+    assert.less_or_equal(remain, sec)
+    assert.greater_or_equal(remain, sec - elapsed - 1e-6)
+end
+
 function testcase.acquire_returns_a_deadline_for_sec()
     local pool = load_pool()
+    local since = gettime()
     local deadline = pool.acquire(10)
-    assert.is_false(deadline:is_done())
-    assert.greater(deadline:remain(), 9)
+    assert_counts_from(deadline, 10, since)
 end
 
 function testcase.acquire_reuses_a_released_deadline()
@@ -21,10 +35,10 @@ function testcase.acquire_reuses_a_released_deadline()
     pool.release(deadline)
 
     -- the released deadline comes back restarted with the new duration
+    local since = gettime()
     local reused = pool.acquire(10)
     assert.equal(reused, deadline)
-    assert.is_false(reused:is_done())
-    assert.greater(reused:remain(), 9)
+    assert_counts_from(reused, 10, since)
 
     -- the pool is empty again, so the next one is new
     assert.not_equal(pool.acquire(10), deadline)

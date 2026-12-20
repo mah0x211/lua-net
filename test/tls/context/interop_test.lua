@@ -6,6 +6,7 @@ local socket = require('net.socket')
 local wait = require('io.wait')
 local tls_context = require('net.tls.context')
 local DEADLINE = context_helpers.DEADLINE
+local PROCESS_CLOSE_SEC = context_helpers.PROCESS_CLOSE_SEC
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
 local transfer_write = context_helpers.transfer_write
@@ -71,7 +72,7 @@ function testcase.accept_s_client()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end
 
 function testcase.connect_s_server()
@@ -101,7 +102,7 @@ function testcase.connect_s_server()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end
 
 function testcase.accept_s_client_fullchain()
@@ -143,5 +144,5 @@ function testcase.accept_s_client_fullchain()
     for _, s in ipairs(socks) do
         s:close()
     end
-    proc:close()
+    proc:close(PROCESS_CLOSE_SEC)
 end

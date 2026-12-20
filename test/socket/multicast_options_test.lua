@@ -7,6 +7,10 @@ local socket = require('net.socket')
 
 local loopback_ifname = require('test.socket_helpers').loopback_ifname
 
+local uname = assert(io.popen('uname -s'))
+local OS = assert(uname:read('*l'))
+assert(uname:close())
+
 function testcase.new_inet_rejects_invalid_mcastif_with_mcastttl()
     local s, err = socket.new_inet({
         socktype = 'dgram',
@@ -234,7 +238,7 @@ end
 function testcase.mcastif_v6()
     -- mcastif() on an IPv6 dgram socket maps to IPV6_MULTICAST_IF: the
     -- setter accepts an interface name (resolved via if_nametoindex).
-    -- macOS rejects interface index 0, so the nil setter is not exercised.
+    -- mcastif_v6_nil_clears_the_interface covers the nil setter.
     local ifname = assert(loopback_ifname())
     local d = assert(socket.new_inet6({
         socktype = 'dgram',
@@ -251,6 +255,29 @@ function testcase.mcastif_v6()
     assert.equal(value, ifname)
     assert.is_nil(err)
     d:close()
+end
+
+if OS == 'Darwin' then
+    function testcase.mcastif_v6_nil_clears_the_interface()
+        -- the nil setter passes interface index 0, which RFC 3493 defines
+        -- as letting the system choose; macOS rejects it with EINVAL
+        print('skipped: macOS rejects interface index 0 for ' ..
+                  'IPV6_MULTICAST_IF, so the interface cannot be cleared')
+    end
+else
+    function testcase.mcastif_v6_nil_clears_the_interface()
+        local ifname = assert(loopback_ifname())
+        local d = assert(socket.new_inet6({
+            socktype = 'dgram',
+            protocol = 'udp',
+        }))
+        assert.is_nil(d:mcastif(ifname))
+        local prev, err = d:mcastif(nil)
+        assert.equal(prev, ifname)
+        assert.is_nil(err)
+        assert.is_nil(d:mcastif())
+        d:close()
+    end
 end
 
 function testcase.mcastif_invalid_ifname()
@@ -313,6 +340,17 @@ function testcase.mcastif_on_closed_socket()
     rv, err = d:mcastif('lo0')
     assert.is_nil(rv)
     assert.equal(err.type, errno.EBADF)
+
+    -- IPv6 reads IPV6_MULTICAST_IF instead
+    local d6 = assert(socket.new_inet6({
+        socktype = 'dgram',
+        protocol = 'udp',
+    }))
+    assert(d6:close())
+    rv, err = d6:mcastif()
+    assert.is_nil(rv)
+    assert.equal(err.type, errno.EBADF)
+    assert.equal(err.op, 'getsockopt')
 end
 
 function testcase.mcast_ifname_validation()
