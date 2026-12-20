@@ -8,7 +8,8 @@ defined in [net.stream.inet](../lib/stream/inet.lua) module and inherits from th
 create an instance of `net.stream.inet.Socket` from specified socket file descriptor.
 
 `fd` must be a socket descriptor; any other descriptor is rejected with an
-error. `FD_CLOEXEC`, `O_NONBLOCK`, and `SO_NOSIGPIPE` (where available) are
+error, and a value outside the range 0 to `INT_MAX` returns `nil, err` with
+an `EINVAL` error object. `FD_CLOEXEC`, `O_NONBLOCK`, and `SO_NOSIGPIPE` (where available) are
 set on the descriptor; if a later step fails, the flags already set are not
 restored. Ownership of `fd` moves to the returned socket only on success:
 the socket then closes `fd` when it is closed or garbage-collected. On

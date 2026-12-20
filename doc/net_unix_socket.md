@@ -12,7 +12,9 @@ send file descriptors along unix domain sockets.
 - `fd:integer`: file descriptor to send. it stays owned by the caller:
   `sendfd()` does not close it, and it must stay open until `sendfd()`
   returns, including while the call is waiting to retry. the receiver gets
-  its own descriptor that refers to the same open file.
+  its own descriptor that refers to the same open file. a descriptor
+  outside the range 0 to `INT_MAX` returns `0, err` with an `EINVAL` error
+  object.
 - `ai:addrinfo`: instance of [net.addrinfo](addrinfo.md).
 - `flag, ...:string`: symbolic `MSG_*` names such as `dontwait` or
   `nosignal`.
@@ -59,7 +61,9 @@ data with fd passing on the same socket; such data is silently discarded.
 
 The control buffer accommodates up to 253 descriptors on Linux and 254 on
 other platforms. Buffer overflow and control-message truncation follow the OS
-behavior; reception of every sent descriptor is not guaranteed.
+behavior; reception of every sent descriptor is not guaranteed. If a message
+nevertheless delivers more descriptors than that, `recvfd()` closes all of
+them and returns `nil, err` with an `EMSGSIZE` error object.
 
 ```lua
 local unix = require('net.stream.unix')

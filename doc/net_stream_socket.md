@@ -168,7 +168,7 @@ send a file from a socket.
 
 **Parameters**
 
-- `fd:integer|file*`: file descriptor or open Lua file handle.
+- `fd:integer|file*`: file descriptor or open Lua file handle. a descriptor outside the range 0 to `INT_MAX` returns `0, err` with an `EINVAL` error object.
 - `bytes:integer`: how many bytes of the file should be sent. must be a positive number; `0` or negative values return `0, err` with an `EINVAL` error object.
 - `offset:integer`: specifies where to begin in the file (default 0).
 

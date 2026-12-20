@@ -9,6 +9,11 @@ public API; see [API stability](README.md#api-stability).
 accepting an optional value argument — returns the value that was in
 effect before the change.
 
+**NOTE:** a socket-option method returns `nil` and an error object when the
+option cannot be read or changed. An integer value outside the range of the
+C `int` type raises an error instead of being truncated; this applies to the
+integer socket-option methods of the subclasses as well.
+
 Read and write operations retry temporary I/O failures internally and wait
 using a deadline. When `rcvtimeo` / `sndtimeo` is unset or zero, the library
 uses 330 seconds for receive-side operations and 960 seconds for send-side
@@ -753,7 +758,9 @@ send a message and optional ancillary data (cmsgs) via a socket.
 - `addr:addrinfo`: destination [net.addrinfo](addrinfo.md).  Only used
   by unconnected datagram sockets; nil on connected sockets.
 - `cmsg:table[]`: array of cmsg descriptors, each `{ level = string,
-  type = string, data = integer|string|integer[] }`.
+  type = string, data = integer|string|integer[] }`. For `level='socket',
+  type='rights'`, a descriptor outside the range 0 to `INT_MAX` raises an
+  error.
 - `flag, ...:string`: symbolic `MSG_*` names such as `oob`, `dontwait`,
   or `nosignal`.
 

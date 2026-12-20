@@ -6,6 +6,14 @@ defined in [net.dgram](../lib/dgram.lua) module and inherits from the [net.Socke
 accepting an optional value argument — returns the value that was in
 effect before the change.
 
+**NOTE:** the multicast methods need an IPv4 or IPv6 datagram socket, and
+the group and source addresses must be of the socket's family. Otherwise
+`mcastloop`, `mcastttl` and `mcastif` return `nil, err`, and the other
+multicast methods return `false, err`: the error object is `EAFNOSUPPORT`
+for another address family, such as a
+[net.dgram.unix.Socket](net_dgram_unix_socket.md), and `ESOCKTNOSUPPORT`
+for a descriptor of another socket type passed to `wrap`.
+
 
 ## enabled, err = sock:mcastloop( [enable] )
 
