@@ -6,6 +6,7 @@ local errno = require('errno')
 local socket = require('net.socket')
 local tls_context = require('net.tls.context')
 local tls_client = require('net.tls.client')
+local openssl = require('net.openssl')
 local new_ep = context_helpers.new_ep
 local handshake = context_helpers.handshake
 local transfer_write = context_helpers.transfer_write
@@ -20,11 +21,25 @@ local get_server_config = support.get_server_config
 local get_verify_fixture_dir = support.get_verify_fixture_dir
 local UNVERIFIED = { verify_name = false, verify_cert = false }
 
--- X509_verify_cert_error_string() wording differs between OpenSSL releases
--- ('self signed certificate' / 'Hostname mismatch' in 1.1.1), so compare
--- the verification errors case- and hyphen-insensitively.
-local function verify_error_text(s)
-    return (string.gsub(string.lower(tostring(s)), '-', ' '))
+--- Connect with full verification to an s_server that presents the named
+--- fixture certificate, and check that the handshake fails with the given
+--- X509_verify_cert_error_string() text.
+--- @param name string fixture name, e.g. 'expired' for expired-server.crt
+--- @param expected string verification error text
+local function assert_verify_failure(name, expected)
+    local port = free_port()
+    local proc = start_s_server_cert(port, get_verify_fixture_dir() .. '/' ..
+                                         name .. '-server.crt',
+                                     get_verify_fixture_dir() .. '/' .. name ..
+                                         '-server.key')
+    local ep, err, verify_error = connect_verifying_client(port,
+                                                           'www.example.com',
+                                                           true, true, true)
+    assert.is_nil(ep)
+    assert.not_nil(err)
+    assert.equal(verify_error, expected)
+
+    proc:close()
 end
 
 function testcase.after_each()
@@ -197,79 +212,51 @@ function testcase.client_verify_good_chain_succeeds()
     proc:close()
 end
 
-function testcase.client_verify_untrusted_chain_fails_handshake()
-    -- a self-signed certificate that does not chain to the loaded trust
-    -- anchor must fail the handshake under full verification
-    local port = free_port()
-    local proc = start_s_server_cert(port, get_verify_fixture_dir() ..
-                                         '/untrusted-server.crt',
-                                     get_verify_fixture_dir() ..
-                                         '/untrusted-server.key')
-    local ep, err, verify_error = connect_verifying_client(port,
-                                                           'www.example.com',
-                                                           true, true, true)
-    assert.is_nil(ep)
-    assert.not_nil(err)
-    assert.equal(verify_error_text(verify_error), 'self signed certificate')
+-- X509_verify_cert_error_string() words these errors differently before
+-- OpenSSL 3.0, so each test has a variant for OpenSSL 1.1.1.
+if openssl.version().major >= 3 then
+    function testcase.client_verify_untrusted_chain_fails_handshake()
+        -- a self-signed certificate that does not chain to the loaded trust
+        -- anchor must fail the handshake under full verification
+        assert_verify_failure('untrusted', 'self-signed certificate')
+    end
 
-    proc:close()
-end
+    function testcase.client_verify_name_mismatch_fails_handshake()
+        -- a validly chained certificate whose name does not match the
+        -- servername must fail the handshake under full verification
+        assert_verify_failure('wrongname', 'hostname mismatch')
+    end
 
-function testcase.client_verify_name_mismatch_fails_handshake()
-    -- a validly chained certificate whose name does not match the
-    -- servername must fail the handshake under full verification
-    local port = free_port()
-    local proc = start_s_server_cert(port, get_verify_fixture_dir() ..
-                                         '/wrongname-server.crt',
-                                     get_verify_fixture_dir() ..
-                                         '/wrongname-server.key')
-    local ep, err, verify_error = connect_verifying_client(port,
-                                                           'www.example.com',
-                                                           true, true, true)
-    assert.is_nil(ep)
-    assert.not_nil(err)
-    assert.equal(verify_error_text(verify_error), 'hostname mismatch')
+    function testcase.client_verify_cn_only_cert_fails_handshake()
+        -- the subject CN is never matched against the servername: a validly
+        -- chained certificate that names the host only in its CN, with no
+        -- DNS subjectAltName, must fail hostname verification.  OpenSSL
+        -- before 4.1 falls back to the CN by default, so this catches a lost
+        -- X509_CHECK_FLAG_NEVER_CHECK_SUBJECT there.
+        assert_verify_failure('cnonly', 'hostname mismatch')
+    end
+else
+    function testcase.client_verify_untrusted_chain_fails_handshake_on_openssl_1_1()
+        -- see client_verify_untrusted_chain_fails_handshake
+        assert_verify_failure('untrusted', 'self signed certificate')
+    end
 
-    proc:close()
-end
+    function testcase.client_verify_name_mismatch_fails_handshake_on_openssl_1_1()
+        -- see client_verify_name_mismatch_fails_handshake
+        assert_verify_failure('wrongname', 'Hostname mismatch')
+    end
 
-function testcase.client_verify_cn_only_cert_fails_handshake()
-    -- the subject CN is never matched against the servername: a validly
-    -- chained certificate that names the host only in its CN, with no DNS
-    -- subjectAltName, must fail hostname verification.  OpenSSL before 4.1
-    -- falls back to the CN by default, so this catches a lost
-    -- X509_CHECK_FLAG_NEVER_CHECK_SUBJECT there.
-    local port = free_port()
-    local proc = start_s_server_cert(port, get_verify_fixture_dir() ..
-                                         '/cnonly-server.crt',
-                                     get_verify_fixture_dir() ..
-                                         '/cnonly-server.key')
-    local ep, err, verify_error = connect_verifying_client(port,
-                                                           'www.example.com',
-                                                           true, true, true)
-    assert.is_nil(ep)
-    assert.not_nil(err)
-    assert.equal(verify_error_text(verify_error), 'hostname mismatch')
-
-    proc:close()
+    function testcase.client_verify_cn_only_cert_fails_handshake_on_openssl_1_1()
+        -- see client_verify_cn_only_cert_fails_handshake; OpenSSL 1.1.1
+        -- falls back to the CN by default
+        assert_verify_failure('cnonly', 'Hostname mismatch')
+    end
 end
 
 function testcase.client_verify_expired_cert_fails_handshake()
     -- an otherwise valid certificate whose validity period has ended
     -- must fail the handshake under full verification
-    local port = free_port()
-    local proc = start_s_server_cert(port, get_verify_fixture_dir() ..
-                                         '/expired-server.crt',
-                                     get_verify_fixture_dir() ..
-                                         '/expired-server.key')
-    local ep, err, verify_error = connect_verifying_client(port,
-                                                           'www.example.com',
-                                                           true, true, true)
-    assert.is_nil(ep)
-    assert.not_nil(err)
-    assert.equal(verify_error_text(verify_error), 'certificate has expired')
-
-    proc:close()
+    assert_verify_failure('expired', 'certificate has expired')
 end
 
 function testcase.client_verify_cert_false_allows_untrusted_chain()
