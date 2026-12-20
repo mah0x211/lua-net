@@ -2271,8 +2271,11 @@ static int recvmsg_lua(lua_State *L)
         // Take ownership before any Lua return-value allocation can fail.
         int err = net_scm_rights_fill(rights, &data);
         if (err) {
-            lua_errno_new(L, err, "recvmsg");
-            return lua_error(L);
+            // Same as recvfd: no descriptor of a failed receive reaches Lua.
+            net_scm_rights_close(rights);
+            lua_pushnil(L);
+            lua_errno_new(L, err, err == EMSGSIZE ? "recvmsg" : "fcntl");
+            return 2;
         }
     }
 

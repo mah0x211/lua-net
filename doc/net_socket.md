@@ -601,6 +601,11 @@ cannot be detected: after the peer has closed, the call returns a `msg`
 without `cmsgs` instead of nil. use a positive `bufsize` when you need to
 detect end of stream.
 
+**NOTE:** a message is accepted with up to 253 descriptors on Linux and 254
+on other platforms. If a message nevertheless delivers more descriptors than
+that, `recvmsg()` closes all of them and returns `nil, err` with an
+`EMSGSIZE` error object.
+
 
 ## msg, err, timeout = sock:recvmsgsync( [bufsize [, cmsgbuf [, flag, ...]]] )
 
