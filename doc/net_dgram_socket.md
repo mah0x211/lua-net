@@ -163,6 +163,11 @@ This method and `mcastunblocksrc` apply to a group joined with `mcastjoin`.
 On Linux, calling them for a group joined only with `mcastjoinsrc` returns
 `false, err` with an `EINVAL` error object.
 
+**NOTE:** macOS accepts the block, but because of a defect in its kernel it
+still delivers datagrams from the blocked source, over IPv4 and IPv6 alike.
+lua-net passes the request to the kernel unchanged. To receive from selected
+sources only, use `mcastjoinsrc`, which macOS applies.
+
 **Parameters**
 
 - `grp:net.addrinfo`: multicast group address.
@@ -212,20 +217,24 @@ local grp = assert(addrinfo.inet('239.255.42.1', port, {
 }))
 local src = assert(addrinfo.inet('127.0.0.1', 0))
 
--- receive only from src
-assert(sock:mcastjoinsrc(grp, src, ifname))
-assert(sock:mcastleavesrc(grp, src, ifname))
-
 -- receive from any source except src
 assert(sock:mcastjoin(grp, ifname))
 assert(sock:mcastblocksrc(grp, src, ifname))
+assert(sock:mcastunblocksrc(grp, src, ifname))
+assert(sock:mcastleave(grp, ifname))
+
+-- receive only from other: a datagram this socket sends from src is dropped.
+-- On macOS, leaving the last source keeps the membership, and mcastjoin of
+-- the group fails with EINVAL until mcastleave drops it; Linux drops the
+-- membership with the last source.
+local other = assert(addrinfo.inet('127.0.0.2', 0))
+assert(sock:mcastjoinsrc(grp, other, ifname))
 sock:rcvtimeo(0.2)
-assert(sock:sendto('blocked', grp) == 7)
+assert(sock:sendto('dropped', grp) == 7)
 local msg, timeout
 msg, err, timeout = sock:recvfrom()
 assert(msg == nil and err == nil and timeout == true)
-assert(sock:mcastunblocksrc(grp, src, ifname))
-assert(sock:mcastleave(grp, ifname))
+assert(sock:mcastleavesrc(grp, other, ifname))
 sock:close()
 ```
 

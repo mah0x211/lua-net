@@ -16,6 +16,9 @@ determine whether the `SO_ACCEPTCONN` flag enabled.
 - `enabled:boolean`: state of the `SO_ACCEPTCONN` flag.
 - `err:error`: error object.
 
+**NOTE:** macOS does not report `SO_ACCEPTCONN` through `getsockopt(2)`; this
+method returns `nil` and an `ENOPROTOOPT` error object there.
+
 
 ## enabled, err = sock:oobinline( [enable] )
 
@@ -127,11 +130,17 @@ get the `TCP_KEEPCNT` value, or change that value to an argument value.
 local inet = require('net.stream.inet')
 local server = assert(inet.server.new('127.0.0.1', 0))
 assert(server:listen())
--- only a listening socket accepts connections
-assert(server:acceptconn() == true)
+-- only a listening socket accepts connections; macOS cannot report it
+local errno = require('errno')
+local function acceptconn(sock)
+    local enabled, err = sock:acceptconn()
+    assert(enabled ~= nil or err.type == errno.ENOPROTOOPT, err)
+    return enabled
+end
+assert(acceptconn(server) ~= false)
 local port = server:getsockname():port()
 local client = assert(inet.client.new('127.0.0.1', port))
-assert(client:acceptconn() == false)
+assert(acceptconn(client) ~= true)
 
 -- the setters return the state before the change
 local before, err = client:tcpnodelay(true)

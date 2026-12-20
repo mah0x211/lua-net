@@ -124,8 +124,9 @@ local other = assert(unix.new())
 assert(other:connect('server.sock'))
 assert(other:send('ping') == 4)
 msg, err, timeout, ai = server:recvfrom()
--- a sender that is not bound has no address
-assert(msg == 'ping' and ai == nil, err)
+-- a sender that is not bound has no pathname: Linux reports no address,
+-- macOS reports one with an empty pathname
+assert(msg == 'ping' and (ai == nil or ai:addr() == ''), err)
 
 other:close()
 client:close()
