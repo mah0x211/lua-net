@@ -31,6 +31,7 @@ by backward compatibility.
 
 - [net.addrinfo](addrinfo.md)
 - [net.device](device.md)
+- [net.openssl](net_openssl.md)
 - [net.tls.cache](net_tls_cache.md)
 - [net.tls.server](net_tls_server.md)
 

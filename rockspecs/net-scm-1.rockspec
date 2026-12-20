@@ -140,6 +140,22 @@ build = {
         ["net.dgram.inet"] = "lib/dgram/inet.lua",
         ["net.dgram.unix"] = "lib/dgram/unix.lua",
         ["net.tls"] = "lib/tls.lua",
+        ["net.openssl"] = {
+            sources = "src/openssl.c",
+            incdirs = {
+                "src/shared",
+                "$(DEP_LAUXHLIB_INCDIR)",
+                "$(OPENSSL_INCDIR)",
+            },
+            libdirs = {
+                "$(NET_SHARED_LIBDIR)",
+                "$(OPENSSL_LIBDIR)",
+            },
+            libraries = {
+                "$(NET_SHARED_LIB)",
+                "$(OPENSSL_LIB)",
+            },
+        },
         ["net.tls.cache"] = {
             sources = {
                 "src/tls_cache.c",
