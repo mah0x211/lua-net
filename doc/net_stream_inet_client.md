@@ -29,6 +29,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.inet.Client](net
             - `legacy`: legacy cipher list. (`HIGH:MEDIUM:!aNULL`)
             - `all`: all cipher list. (`ALL:!aNULL:!eNULL`)
             - TLS 1.3 ciphersuites are also restricted to `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256` regardless of the above policies. (requires OpenSSL 1.1.1 or later)
+            - `ciphers()` of [net.openssl](net_openssl.md) returns the cipher suites that a policy enables with a `protocol` value.
         - `alpn:table?`: array of protocol name strings for ALPN (Application-Layer Protocol Negotiation). (default is `nil`)
         - `cache:net.tls.cache?`: opaque cache created by `require('net.tls.cache')({ ... })`. `ctx_capacity` controls `SSL_CTX` caching and `session_capacity` controls TLS 1.2 ticket / TLS 1.3 PSK session caching per `SSL_CTX`. (default is `nil`)
         - `cert:string?`: PEM certificate chain file presented when the server requests a client certificate. The client certificate comes first, followed by intermediate CA certificates. Specify together with `key`, or omit both. (default is `nil`)
@@ -36,7 +37,7 @@ if the `tlscfg` option is specified, it returns [net.tls.stream.inet.Client](net
         - `cafile:string?`: path to a PEM file containing trusted CA certificates used to verify the server certificate. loaded in addition to the default system verify paths. both `cafile` and `capath` may be omitted to use only the system defaults. (default is `nil`)
         - `capath:string?`: path to a directory containing CA certificates in the hashed format produced by `openssl rehash`. loaded in addition to the default system verify paths. (default is `nil`)
         - `crls:string?`: PEM-encoded certificate revocation lists used to check the server certificate chain. When specified, this string must contain at least one CRL, otherwise client creation fails even if CRLs are available through `cafile` or `capath`. A valid CRL with no revoked certificate entries is accepted. CRLs must be obtained and updated by the caller. When omitted, CRL checking is not enabled. (default is `nil`)
-        - `verify_depth:integer?`: maximum depth of the server certificate chain accepted during verification. (default is the OpenSSL default)
+        - `verify_depth:integer?`: maximum depth of the server certificate chain accepted during verification. (default is the OpenSSL default that [net.openssl](net_openssl.md) `default_verify_depth()` returns)
         - `verify_name:boolean?`: verify that the subjectAltName of the server certificate matches `servername`; the subject CN is not consulted. See [Server certificate identity](net_tls.md#server-certificate-identity). (default is `true`)
         - `verify_time:boolean?`: verify the server certificate expiration time. (default is `true`)
         - `verify_cert:boolean?`: verify the server certificate. (default is `true`)
