@@ -9,7 +9,8 @@ listen for connections.
 
 **Parameters**
 
-- `backlog:integer`: backlog size. (default `SOMAXCONN`)
+- `backlog:integer`: backlog size. (default `SOMAXCONN`) A negative value
+  or a value above `INT_MAX` raises an error.
 
 **Returns**
 

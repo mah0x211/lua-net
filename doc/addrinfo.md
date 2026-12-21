@@ -21,7 +21,7 @@ Recognised opts keys:
 | key         | value                                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |
 | `family`    | `inet` / `inet6` / `unix` (only `getaddrinfo` accepts it — the family-specific constructors set it).         |
-| `socktype`  | `stream` / `dgram` / `seqpacket`.                                                                            |
+| `socktype`  | `stream` / `dgram` / `seqpacket` (default `unspec`).                                                         |
 | `protocol`  | `auto` (default) / `tcp` / `udp`.                                                                            |
 | `passive`   | `true` sets `AI_PASSIVE` (server-side).                                                                      |
 | `canonname` | `true` sets `AI_CANONNAME`.                                                                                  |
@@ -55,13 +55,15 @@ DNS lookup is performed; `host` must be a dotted-quad string.
 **Returns**
 
 - `ai:addrinfo`: `net.addrinfo` userdata.
-- `err:error`: error object.
+- `err:error`: error object. a `host` that is not a numeric IPv4 address
+  returns `nil, err` with an `EAFNOSUPPORT` error object.
 
 
 ## ai, err = addrinfo.inet6( host, port [, opts] )
 
 `AF_INET6` counterpart of `addrinfo.inet`.  `host` must be a numeric
-IPv6 address string (e.g. `::1`).
+IPv6 address string (e.g. `::1`); any other string returns `nil, err` with
+an `EAFNOSUPPORT` error object.
 The same integer port range and default apply; service names are not accepted.
 
 
@@ -76,7 +78,8 @@ error rather than being truncated at the first NUL.
 
 **Parameters**
 
-- `pathname:string`: filesystem path.
+- `pathname:string`: filesystem path. an empty string is accepted as is:
+  `addr()` of the result returns the empty string.
 - `opts:table`: opts as described above (only `socktype` / `protocol`
   / `passive` are meaningful for unix sockets).
 
@@ -113,7 +116,8 @@ numeric address or a hostname that DNS resolves.
 
 - `host:string`: hostname or numeric address (`nil` binds to the
   wildcard when `opts.passive == true`).
-- `port:string|integer`: numeric port, service name, or `nil`.
+- `port:string|integer`: numeric port, service name, or `nil`. an empty
+  string is the same as `nil`.
 - `opts:table`: opts as described above.  `family` (`inet` / `inet6` /
   `unix`) restricts the returned list to a single family; omit to let
   the resolver pick.
@@ -145,13 +149,16 @@ Each `net.addrinfo` userdata exposes read-only accessors:
 - `ai:socktype()` — `stream` / `dgram` / `seqpacket` / `unspec`.
 - `ai:protocol()` — `tcp` / `udp` / `auto`.
 - `ai:addr()` — string form of the sockaddr (dotted-quad address or
-  unix pathname).
+  unix pathname). the address of an unnamed unix socket, such as either end
+  of a socket pair, is the empty string.
 - `ai:port()` — integer port (inet / inet6 only).
 - `ai:canonname()` — canonical hostname when the addrinfo was resolved
   with `canonname = true`; nil otherwise.
 - `ai:getnameinfo([flag, ...])` — reverse resolution via `getnameinfo(3)`;
   returns a table `{ host = string, service = string }` on success, or
-  `(nil, err)` on failure.
+  `(nil, err)` on failure. each flag is one of the `NI_*` names
+  `numerichost`, `numericserv`, `nofqdn`, `namereqd` and `dgram`; any other
+  value raises an error.
 - `tostring(ai)` — `"net.addrinfo: 0x...."`.
 
 `getnameinfo` on an `AF_UNIX` address is platform-dependent. The library

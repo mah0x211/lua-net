@@ -10,7 +10,8 @@ defined in [net.dgram.unix](../lib/dgram/unix.lua) module and inherits from the 
 create an instance of `net.dgram.unix.Socket` from specified socket file descriptor.
 
 `fd` must be a socket descriptor; any other descriptor is rejected with an
-error. `FD_CLOEXEC`, `O_NONBLOCK`, and `SO_NOSIGPIPE` (where available) are
+error, and a value outside the range 0 to `INT_MAX` returns `nil, err` with
+an `EINVAL` error object. `FD_CLOEXEC`, `O_NONBLOCK`, and `SO_NOSIGPIPE` (where available) are
 set on the descriptor; if a later step fails, the flags already set are not
 restored. Ownership of `fd` moves to the returned socket only on success:
 the socket then closes `fd` when it is closed or garbage-collected. On
@@ -124,8 +125,9 @@ local other = assert(unix.new())
 assert(other:connect('server.sock'))
 assert(other:send('ping') == 4)
 msg, err, timeout, ai = server:recvfrom()
--- a sender that is not bound has no address
-assert(msg == 'ping' and ai == nil, err)
+-- a sender that is not bound has no pathname: Linux reports no address,
+-- macOS reports one with an empty pathname
+assert(msg == 'ping' and (ai == nil or ai:addr() == ''), err)
 
 other:close()
 client:close()
