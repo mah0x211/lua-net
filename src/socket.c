@@ -1716,39 +1716,46 @@ static int sendfile_lua(lua_State *L)
     int fd          = 0;
     size_t len      = 0;
     off_t offset    = 0;
+    size_t sent     = 0;
     ssize_t rv      = 0;
     int nerr        = net_check_sendfile_args(L, &fd, &len, &offset);
 
     if (nerr) {
         return nerr;
-    } else if ((rv = sendfile(s->fd, fd, &offset, len)) != -1) {
-        if (!rv) {
-            // reached to end-of-file: report 0 without "again", otherwise
-            // the caller retries forever with an unchanged offset/length
-            // while the socket stays writable.
-            lua_pushinteger(L, 0);
-            return 1;
-        }
-        lua_pushinteger(L, rv);
-        if (len - (size_t)rv) {
+    }
+
+    // A short transfer does not tell whether the socket send buffer filled
+    // or the file ended, so send the remainder until the request is done,
+    // the file ends (0) or the socket would block. Only the last one is
+    // reported with "again", as macOS sendfile() does; otherwise a file
+    // shorter than the request makes the caller wait to send nothing.
+    while (sent < len) {
+        rv = sendfile(s->fd, fd, &offset, len - sent);
+        if (rv > 0) {
+            sent += (size_t)rv;
+        } else if (!rv) {
+            // reached to end-of-file
+            break;
+        } else if (errno == EAGAIN || errno == EINTR) {
+            // again
+            lua_pushinteger(L, (lua_Integer)sent);
             lua_pushnil(L);
             lua_pushboolean(L, 1);
             return 3;
+        } else {
+            // got error
+            // closed by peer: EPIPE || ECONNRESET
+            if (sent > 0) {
+                lua_pushinteger(L, (lua_Integer)sent);
+            } else {
+                lua_pushnil(L);
+            }
+            lua_errno_new(L, errno, "sendfile");
+            return 2;
         }
-        return 1;
-    } else if (errno == EAGAIN || errno == EINTR) {
-        // again
-        lua_pushinteger(L, 0);
-        lua_pushnil(L);
-        lua_pushboolean(L, 1);
-        return 3;
     }
-
-    // got error
-    // closed by peer: EPIPE || ECONNRESET
-    lua_pushnil(L);
-    lua_errno_new(L, errno, "sendfile");
-    return 2;
+    lua_pushinteger(L, (lua_Integer)sent);
+    return 1;
 }
 
 # elif defined(__APPLE__)
