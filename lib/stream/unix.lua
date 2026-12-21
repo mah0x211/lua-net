@@ -138,9 +138,6 @@ local function new_client(pathname, opts)
     elseif opts.tlscfg and opts.tlscfg.capath ~= nil and
         not is_string(opts.tlscfg.capath) then
         error('opts.tlscfg.capath must be string', 2)
-    elseif opts.tlscfg and opts.tlscfg.verify_depth ~= nil and
-        not is_uint(opts.tlscfg.verify_depth) then
-        error('opts.tlscfg.verify_depth must be uint', 2)
     elseif opts.tlscfg then
         if opts.servername ~= nil and not is_string(opts.servername) then
             error('opts.servername must be string', 2)

@@ -221,7 +221,7 @@ function testcase.client_new_verify_locations()
                 verify_depth = -1,
             },
         })
-    end), 'tlscfg.verify_depth must be uint')
+    end), 'opts.verify_depth must be uint')
 end
 
 function testcase.accept()
