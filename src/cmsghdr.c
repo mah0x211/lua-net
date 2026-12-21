@@ -181,8 +181,10 @@ static void push_cmsg_entry(lua_State *L, int cmsg_idx, int i)
         return;
     }
 
+    // Read each field without metamethods, so reading it runs no code.
     // level
-    lua_getfield(L, cmsg_idx, "level");
+    lua_pushliteral(L, "level");
+    lua_rawget(L, cmsg_idx);
     if (lua_type(L, -1) != LUA_TSTRING) {
         luaL_error(L, "cmsg[%d].level must be a string", i);
         return;
@@ -192,11 +194,11 @@ static void push_cmsg_entry(lua_State *L, int cmsg_idx, int i)
         luaL_error(L, "cmsg[%d].level: unknown level '%s'", i, level_str);
         return;
     }
-    // Keep the level string rooted: the type lookup can run __index and
-    // collect an otherwise unreferenced level before the error below.
+    // Keep the level string on the stack for the type error message below.
 
     // type
-    lua_getfield(L, cmsg_idx, "type");
+    lua_pushliteral(L, "type");
+    lua_rawget(L, cmsg_idx);
     if (lua_type(L, -1) != LUA_TSTRING) {
         luaL_error(L, "cmsg[%d].type must be a string", i);
         return;
@@ -210,7 +212,8 @@ static void push_cmsg_entry(lua_State *L, int cmsg_idx, int i)
     lua_pop(L, 2); // type and level are no longer needed
 
     // data
-    lua_getfield(L, cmsg_idx, "data");
+    lua_pushliteral(L, "data");
+    lua_rawget(L, cmsg_idx);
     dataidx = lua_gettop(L);
 
     if (level == SOL_SOCKET && type == SCM_RIGHTS) {

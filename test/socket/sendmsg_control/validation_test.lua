@@ -306,3 +306,36 @@ function testcase.sendmsg_cmsg_invalid_unknown_type_on_tcp_level()
     a:close()
     b:close()
 end
+
+function testcase.sendmsg_ignores_cmsg_fields_given_only_through_index()
+    local socks = assert(socket.pair({
+        socktype = 'stream',
+    }))
+    local a, b = socks[1], socks[2]
+    -- each field must come from the descriptor itself: a field that only
+    -- __index supplies is treated as missing
+    for _, field in ipairs({
+        'level',
+        'type',
+        'data',
+    }) do
+        local entry = {
+            level = 'socket',
+            type = 'rights',
+            data = 0,
+        }
+        local supplied = {
+            [field] = entry[field],
+        }
+        entry[field] = nil
+        setmetatable(entry, {
+            __index = supplied,
+        })
+        local err = assert.throws(a.sendmsg, a, 'x', nil, {
+            entry,
+        })
+        assert.match(err, 'cmsg[1].' .. field, true)
+    end
+    a:close()
+    b:close()
+end

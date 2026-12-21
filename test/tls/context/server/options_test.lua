@@ -46,6 +46,20 @@ function testcase.new_server_accepts_complete_option_table()
     assert.match(tostring(server), '^net.tls.server: ', false)
 end
 
+function testcase.new_server_options_ignore_index_metamethod()
+    -- sni_callback and alpn are read apart from the other options, so
+    -- absent ones must not fall through to __index either
+    local opts = setmetatable({
+        cert = get_server_config().cert,
+        key = get_server_config().key,
+    }, {
+        __index = function(_, key)
+            error('__index must not be called for ' .. tostring(key))
+        end,
+    })
+    assert(tls_server(opts))
+end
+
 function testcase.new_server_rejects_wrong_option_types()
     for _, case in ipairs({
         {

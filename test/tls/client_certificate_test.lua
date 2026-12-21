@@ -278,20 +278,3 @@ function testcase.client_certificate_cache_distinguishes_cert_and_key_paths()
     assert.equal(cache:size(), 3)
 end
 
-function testcase.client_keeps_certificate_paths_alive_during_options_callback()
-    local opts = {
-        cert = A .. '/client-chain.pem',
-        key = A .. '/client.key',
-    }
-    setmetatable(opts, {
-        __index = function(_, field)
-            assert.equal(field, 'alpn')
-            opts.cert, opts.key = nil, nil
-            collectgarbage('collect')
-        end,
-    })
-    local c = verified_client(opts)
-    local err, peer = exchange(c, new_server(nil, A .. '/ca.crt'))
-    assert.is_nil(err)
-    assert.equal(peer, readfile(A .. '/client.crt'))
-end

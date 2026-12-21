@@ -689,7 +689,9 @@ static int new_lua(lua_State *L)
     } else if (!opts.key) {
         return luaL_error(L, "opts.key is required");
     }
-    lua_getfield(L, 1, "sni_callback");
+    // Read fields without metamethods, as OPTSPEC_CHECK does.
+    lua_pushliteral(L, "sni_callback");
+    lua_rawget(L, 1);
     if (lua_isnil(L, -1)) {
         lua_pop(L, 1);
     } else if (!lua_isfunction(L, -1)) {
@@ -698,7 +700,8 @@ static int new_lua(lua_State *L)
     } else {
         sni_callback_idx = lua_gettop(L);
     }
-    lua_getfield(L, 1, "alpn");
+    lua_pushliteral(L, "alpn");
+    lua_rawget(L, 1);
     if (!lua_isnil(L, -1)) {
         check_opt_alpn(L, "alpn", &opts);
     }

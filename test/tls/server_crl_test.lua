@@ -215,14 +215,3 @@ function testcase.server_crls_uses_sni_target_policy()
     end
 end
 
-function testcase.server_keeps_crls_alive_during_option_callbacks()
-    local opts = config(CRLS.revoked_crl .. '\n')
-    setmetatable(opts, {
-        __index = function(_, field)
-            assert(field == 'sni_callback' or field == 'alpn')
-            opts.crls = nil
-            collectgarbage('collect')
-        end,
-    })
-    assert.not_nil(exchange(opts))
-end
