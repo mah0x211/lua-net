@@ -33,9 +33,10 @@ The modules implemented in C (`net.addrinfo`, `net.socket`, `net.tls.cache`,
 `net.tls.client`, `net.tls.context` and `net.tls.server`) read an option table
 and the tables nested in it without invoking metamethods. They use only the
 fields that the table itself holds, ignore a field that only `__index`
-provides, and run none of the caller's code while reading them. The modules
-written in Lua, such as `net.stream.inet`, read their option tables with
-ordinary indexing.
+provides, and run none of the caller's code while reading them. The cmsg
+descriptors passed to `sendmsg()` are read the same way. The modules written
+in Lua, such as `net.stream.inet`, read their option tables with ordinary
+indexing.
 
 ## Libraries
 
