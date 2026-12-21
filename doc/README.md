@@ -27,6 +27,16 @@ by backward compatibility.
   removed in any release. Their examples are a reference for developing
   this library.
 
+## Option tables
+
+The modules implemented in C (`net.addrinfo`, `net.socket`, `net.tls.cache`,
+`net.tls.client`, `net.tls.context` and `net.tls.server`) read an option table
+and the tables nested in it without invoking metamethods. They use only the
+fields that the table itself holds, ignore a field that only `__index`
+provides, and run none of the caller's code while reading them. The modules
+written in Lua, such as `net.stream.inet`, read their option tables with
+ordinary indexing.
+
 ## Libraries
 
 - [net.addrinfo](addrinfo.md)

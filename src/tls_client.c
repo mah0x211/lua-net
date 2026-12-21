@@ -87,8 +87,8 @@ static int check_opt_cert(lua_State *L, const char *name, void *ctx)
         return luaL_error(L, "opts.%s must not contain NUL", name);
     }
     opts->cert = value;
-    // Keep the path below the iterator's key/value pair, including if a
-    // later option callback removes it from the caller's table.
+    // Keep the path below the iterator's key/value pair until construction
+    // completes.
     lua_pushvalue(L, -1);
     lua_insert(L, 2);
     return 0;
@@ -381,7 +381,9 @@ static int new_lua(lua_State *L)
     if ((opts.cert != NULL) != (opts.key != NULL)) {
         return luaL_error(L, "opts.cert and opts.key must be specified together");
     }
-    lua_getfield(L, 1, "alpn");
+    // Read the field without metamethods, as OPTSPEC_CHECK does.
+    lua_pushliteral(L, "alpn");
+    lua_rawget(L, 1);
     if (!lua_isnil(L, -1)) {
         check_opt_alpn(L, "alpn", &opts);
     }

@@ -40,6 +40,17 @@ function testcase.new_client_accepts_complete_option_table()
     assert.match(tostring(client), '^net.tls.client: ', false)
 end
 
+function testcase.new_client_options_ignore_index_metamethod()
+    -- alpn is read apart from the other options, so an absent alpn must
+    -- not fall through to __index either
+    local opts = setmetatable({}, {
+        __index = function(_, key)
+            error('__index must not be called for ' .. tostring(key))
+        end,
+    })
+    assert(tls_client(opts))
+end
+
 function testcase.new_client_rejects_wrong_option_types()
     for _, case in ipairs({
         {
