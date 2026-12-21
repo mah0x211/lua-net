@@ -471,20 +471,41 @@ function testcase.client_new_bio_bufcap()
 end
 
 function testcase.tlscfg_bufcap_validation()
-    -- tlscfg.bufcap must be nil or a non-negative integer
+    -- tlscfg.bufcap must be nil or an integer
     assert.match(assert.throws(function()
         unix.client.new(PATHNAME, {
             tlscfg = {
                 bufcap = 'hello',
             },
         })
-    end), 'tlscfg.bufcap must be uint')
+    end), 'tlscfg.bufcap must be integer')
 
     assert.match(assert.throws(function()
         unix.server.new(PATHNAME, {
-            bufcap = -1,
+            bufcap = 1.5,
         })
-    end), 'tlscfg.bufcap must be uint')
+    end), 'tlscfg.bufcap must be integer')
+
+    -- a negative bufcap falls back to the minimum size, as 0 does
+    local s = assert(unix.server.new(PATHNAME, {
+        cert = get_server_config().cert,
+        key = get_server_config().key,
+        bufcap = -1,
+    }))
+    assert(s:listen())
+    local c = assert(unix.client.new(PATHNAME, {
+        tlscfg = {
+            verify_name = CLIENT_CONFIG.verify_name,
+            verify_time = CLIENT_CONFIG.verify_time,
+            verify_cert = CLIENT_CONFIG.verify_cert,
+            bufcap = -1,
+        },
+    }))
+    local peer = assert(s:accept())
+    assert(peer.tls_bio ~= nil, 'BIO not set on peer')
+    assert(peer:close())
+    assert(c:close())
+    assert(s:close())
 end
 
 function testcase.client_new_servername()

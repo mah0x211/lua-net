@@ -28,7 +28,7 @@ local is_boolean = require('lauxhlib.is').bool
 local is_string = require('lauxhlib.is').str
 local is_table = require('lauxhlib.is').table
 local is_finite = require('lauxhlib.is').finite
-local is_uint = require('lauxhlib.is').uint
+local is_int = require('lauxhlib.is').int
 local poll_wait_writable = require('gpoll').wait_writable
 local tls_server = require('net.tls.server')
 local tls_client = require('net.tls.client')
@@ -131,8 +131,8 @@ local function new_client(pathname, opts)
     elseif opts.tlscfg ~= nil and not is_table(opts.tlscfg) then
         error('opts.tlscfg must be table', 2)
     elseif opts.tlscfg and opts.tlscfg.bufcap ~= nil and
-        not is_uint(opts.tlscfg.bufcap) then
-        error('opts.tlscfg.bufcap must be uint', 2)
+        not is_int(opts.tlscfg.bufcap) then
+        error('opts.tlscfg.bufcap must be integer', 2)
     elseif opts.tlscfg and opts.tlscfg.cafile ~= nil and
         not is_string(opts.tlscfg.cafile) then
         error('opts.tlscfg.cafile must be string', 2)
@@ -210,8 +210,8 @@ local function new_server(pathname, tlscfg)
         error('pathname must be string', 2)
     elseif tlscfg ~= nil and not is_table(tlscfg) then
         error('tlscfg must be table', 2)
-    elseif tlscfg and tlscfg.bufcap ~= nil and not is_uint(tlscfg.bufcap) then
-        error('tlscfg.bufcap must be uint', 2)
+    elseif tlscfg and tlscfg.bufcap ~= nil and not is_int(tlscfg.bufcap) then
+        error('tlscfg.bufcap must be integer', 2)
     elseif tlscfg then
         -- create tls server context
         local ctx, err = tls_server({
