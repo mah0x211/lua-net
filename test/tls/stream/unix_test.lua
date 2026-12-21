@@ -222,6 +222,22 @@ function testcase.client_new_verify_locations()
             },
         })
     end), 'opts.verify_depth must be uint')
+
+    -- the verify_* options are rejected before connecting: the TLS context
+    -- would reject them only after the connection is made
+    for _, name in ipairs({
+        'verify_name',
+        'verify_time',
+        'verify_cert',
+    }) do
+        assert.match(assert.throws(function()
+            unix.client.new(PATHNAME, {
+                tlscfg = {
+                    [name] = 1,
+                },
+            })
+        end), 'opts.tlscfg.' .. name .. ' must be boolean')
+    end
 end
 
 function testcase.accept()
