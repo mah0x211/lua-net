@@ -202,9 +202,6 @@ local function new_client(host, port, opts)
     elseif opts.tlscfg and opts.tlscfg.capath ~= nil and
         not is_string(opts.tlscfg.capath) then
         error('opts.tlscfg.capath must be string', 2)
-    elseif opts.tlscfg and opts.tlscfg.verify_depth ~= nil and
-        not is_uint(opts.tlscfg.verify_depth) then
-        error('opts.tlscfg.verify_depth must be uint', 2)
     elseif opts.tlscfg then
         -- resolve the servername locally; writing the fallback back into
         -- the caller's opts table would be a visible side effect
