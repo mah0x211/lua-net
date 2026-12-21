@@ -215,8 +215,47 @@ function testcase.client_new_bio_bufcap_unallocatable()
     s:close()
 end
 
+function testcase.client_new_bio_bufcap_negative()
+    -- a negative tlscfg.bufcap falls back to the minimum size, as 0 does,
+    -- so it is accepted on both sides instead of being rejected
+    local host = '127.0.0.1'
+    local s = assert(inet.server.new(host, 0, {
+        tlscfg = {
+            cert = get_server_config().cert,
+            key = get_server_config().key,
+            bufcap = -1,
+        },
+    }))
+    assert(s:listen())
+    local port = assert(s:getsockname()):port()
+    local function connect(bufcap)
+        return assert(inet.client.new(host, port, {
+            tlscfg = {
+                verify_name = CLIENT_CONFIG.verify_name,
+                verify_time = CLIENT_CONFIG.verify_time,
+                verify_cert = CLIENT_CONFIG.verify_cert,
+                bufcap = bufcap,
+            },
+        }))
+    end
+
+    local zero = connect(0)
+    local _, zero_len = zero.tls_bio:space()
+    local negative = connect(-1)
+    local _, negative_len = negative.tls_bio:space()
+    assert.equal(negative_len, zero_len)
+
+    local peer = assert(s:accept())
+    assert(peer.tls_bio ~= nil, 'BIO not set on peer')
+
+    assert(peer:close())
+    assert(negative:close())
+    assert(zero:close())
+    assert(s:close())
+end
+
 function testcase.tlscfg_bufcap_validation()
-    -- tlscfg.bufcap must be nil or a non-negative integer
+    -- tlscfg.bufcap must be nil or an integer
     local host = '127.0.0.1'
     assert.match(assert.throws(function()
         inet.client.new(host, 80, {
@@ -224,15 +263,15 @@ function testcase.tlscfg_bufcap_validation()
                 bufcap = 'hello',
             },
         })
-    end), 'tlscfg.bufcap must be uint')
+    end), 'tlscfg.bufcap must be integer')
 
     assert.match(assert.throws(function()
         inet.server.new(host, 0, {
             tlscfg = {
-                bufcap = -1,
+                bufcap = 1.5,
             },
         })
-    end), 'tlscfg.bufcap must be uint')
+    end), 'tlscfg.bufcap must be integer')
 end
 
 function testcase.client_new_verify_locations()
