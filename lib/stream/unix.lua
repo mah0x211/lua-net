@@ -24,6 +24,7 @@
 -- Created by Masatoshi Teruya on 16/05/16.
 --
 -- assign to local
+local is_boolean = require('lauxhlib.is').bool
 local is_string = require('lauxhlib.is').str
 local is_table = require('lauxhlib.is').table
 local is_finite = require('lauxhlib.is').finite
@@ -138,6 +139,17 @@ local function new_client(pathname, opts)
     elseif opts.tlscfg and opts.tlscfg.capath ~= nil and
         not is_string(opts.tlscfg.capath) then
         error('opts.tlscfg.capath must be string', 2)
+        -- net.tls.context.connect receives the verify_* options only after
+        -- the connection is made, so check them before connecting
+    elseif opts.tlscfg and opts.tlscfg.verify_name ~= nil and
+        not is_boolean(opts.tlscfg.verify_name) then
+        error('opts.tlscfg.verify_name must be boolean', 2)
+    elseif opts.tlscfg and opts.tlscfg.verify_time ~= nil and
+        not is_boolean(opts.tlscfg.verify_time) then
+        error('opts.tlscfg.verify_time must be boolean', 2)
+    elseif opts.tlscfg and opts.tlscfg.verify_cert ~= nil and
+        not is_boolean(opts.tlscfg.verify_cert) then
+        error('opts.tlscfg.verify_cert must be boolean', 2)
     elseif opts.tlscfg then
         if opts.servername ~= nil and not is_string(opts.servername) then
             error('opts.servername must be string', 2)

@@ -202,6 +202,17 @@ local function new_client(host, port, opts)
     elseif opts.tlscfg and opts.tlscfg.capath ~= nil and
         not is_string(opts.tlscfg.capath) then
         error('opts.tlscfg.capath must be string', 2)
+        -- net.tls.context.connect receives the verify_* options only after
+        -- the connection is made, so check them before connecting
+    elseif opts.tlscfg and opts.tlscfg.verify_name ~= nil and
+        not is_boolean(opts.tlscfg.verify_name) then
+        error('opts.tlscfg.verify_name must be boolean', 2)
+    elseif opts.tlscfg and opts.tlscfg.verify_time ~= nil and
+        not is_boolean(opts.tlscfg.verify_time) then
+        error('opts.tlscfg.verify_time must be boolean', 2)
+    elseif opts.tlscfg and opts.tlscfg.verify_cert ~= nil and
+        not is_boolean(opts.tlscfg.verify_cert) then
+        error('opts.tlscfg.verify_cert must be boolean', 2)
     elseif opts.tlscfg then
         -- resolve the servername locally; writing the fallback back into
         -- the caller's opts table would be a visible side effect
